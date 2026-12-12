@@ -42,8 +42,8 @@ jobs:
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
-        TAIL_LOG="$(tail -n 120 build.log 2>/dev/null || echo 'No build.log found')"
-        NOTES="$(printf 'Run #%s (%s) failed:\n\n```\n%s\n```' "${GITHUB_RUN_NUMBER}" "${GITHUB_SHA::7}" "${TAIL_LOG}")"
+        ERR_LOG="$(grep -E '^e:|Compilation error|FAILURE:|What went wrong' -A 5 build.log 2>/dev/null | head -n 80 || tail -n 80 build.log 2>/dev/null || echo 'No build.log found')"
+        NOTES="$(printf 'Run #%s (%s) failed:\n\n```\n%s\n```' "${GITHUB_RUN_NUMBER}" "${GITHUB_SHA::7}" "${ERR_LOG}")"
         if gh release view ci-debug >/dev/null 2>&1; then
           gh release edit ci-debug --notes "${NOTES}"
         else
