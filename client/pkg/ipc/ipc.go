@@ -17,6 +17,7 @@ import (
 	"boostnet-client/pkg/downloader"
 	"boostnet-client/pkg/pairing"
 	"boostnet-client/pkg/proxy"
+	"boostnet-client/pkg/streamer"
 )
 
 type HandoffRequest struct {
@@ -46,6 +47,7 @@ type Server struct {
 	pool       *discovery.Pool
 	diagEngine *diagnostics.Engine
 	proxySrv   *proxy.Server
+	streamMgr  *streamer.Manager
 	authToken  string
 	server     *http.Server
 	dlMu       sync.RWMutex
@@ -54,17 +56,28 @@ type Server struct {
 
 func New(dl *downloader.Downloader, session *pairing.Session, pool *discovery.Pool, diagEngine *diagnostics.Engine, proxySrv *proxy.Server) *Server {
 	authToken := ""
-	if session != nil && len(session.MasterSecret) >= 16 {
-		authToken = session.MasterSecret[:16]
+	secret := ""
+	if session != nil {
+		secret = session.MasterSecret
+		if len(session.MasterSecret) >= 16 {
+			authToken = session.MasterSecret[:16]
+		}
 	}
+	sm := streamer.NewManager(pool, streamer.NewSOCKS5Fetcher(secret, false), streamer.DefaultConfig())
 	return &Server{
 		dl:         dl,
 		session:    session,
 		pool:       pool,
 		diagEngine: diagEngine,
 		proxySrv:   proxySrv,
+		streamMgr:  sm,
 		authToken:  authToken,
 	}
+}
+
+// SetStreamer overrides the default rolling-buffer stream manager (useful for tests/harnesses).
+func (s *Server) SetStreamer(sm *streamer.Manager) {
+	s.streamMgr = sm
 }
 
 func (s *Server) Start(port int) error {
@@ -75,6 +88,8 @@ func (s *Server) Start(port int) error {
 	mux.HandleFunc("/rpc/donors", s.handleDonors)
 	mux.HandleFunc("/rpc/diagnose", s.handleDiagnose)
 	mux.HandleFunc("/rpc/telemetry", s.handleTelemetry)
+	mux.HandleFunc("/stream", s.handleStream)
+	mux.HandleFunc("/stream/stats", s.handleStreamStats)
 
 	s.server = &http.Server{
 		Addr:    fmt.Sprintf("127.0.0.1:%d", port),
@@ -92,6 +107,9 @@ func (s *Server) Start(port int) error {
 }
 
 func (s *Server) Stop() {
+	if s.streamMgr != nil {
+		s.streamMgr.CancelActive()
+	}
 	if s.server != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 		defer cancel()
@@ -99,6 +117,23 @@ func (s *Server) Stop() {
 			_ = s.server.Close()
 		}
 	}
+}
+
+func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
+	if s.streamMgr == nil {
+		http.Error(w, `{"error":"streamer not initialized"}`, http.StatusServiceUnavailable)
+		return
+	}
+	s.streamMgr.ServeHTTP(w, r)
+}
+
+func (s *Server) handleStreamStats(w http.ResponseWriter, r *http.Request) {
+	if s.streamMgr == nil {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"active":false,"donors":[],"recent_chunks":[],"history":[]}`))
+		return
+	}
+	s.streamMgr.HandleStats(w, r)
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -325,6 +360,16 @@ const dashboardHTML = `<!DOCTYPE html>
   .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38BDF8, #34D399); transition: width 0.3s; }
   .routes { font-family: monospace; font-size: 12px; max-height: 220px; overflow-y: auto; }
   .route-item { display: flex; justify-content: space-between; padding: 6px 8px; border-bottom: 1px solid #1E293B; background: #0F172A; }
+  select { background: #0F172A; border: 1px solid #334155; color: #F8FAFC; padding: 10px 12px; border-radius: 8px; font-size: 13px; }
+  video { width: 100%; max-height: 360px; border-radius: 10px; background: #020617; border: 1px solid #334155; margin-top: 8px; }
+  .err-banner { display: none; background: #7F1D1D; border: 1px solid #EF4444; color: #FECACA; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin: 10px 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; margin: 8px 0; color: #CBD5E1; }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; background: #0F172A; border: 1px solid #334155; padding: 4px 8px; border-radius: 999px; }
+  .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .chunk-strip { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
+  .chunk-cell { width: 16px; height: 16px; border-radius: 3px; background: #334155; border: 1px solid #0F172A; }
+  .chunk-hedged { outline: 2px solid #FACC15; }
+  canvas.stream-canvas { width: 100%; height: 150px; background: #0F172A; border: 1px solid #334155; border-radius: 10px; display: block; margin-top: 8px; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
@@ -354,6 +399,35 @@ const dashboardHTML = `<!DOCTYPE html>
         <div class="metric"><div class="metric-val" id="activeTunnels">0</div><div class="metric-lbl">Active Tunnels</div></div>
       </div>
       <div id="donorList"><p style="color:#94A3B8;font-size:13px;">No donor phones discovered yet.</p></div>
+    </div>
+
+    <div class="card">
+      <h2><span>Live Stream Demo (Rolling Buffer)</span><span id="streamTotalBadge" style="font-size:13px;color:#38BDF8;font-family:monospace;">0.00 Mbps</span></h2>
+      <div class="input-row">
+        <input id="streamUrl" type="text" value="https://vjs.zencdn.net/v/oceans.mp4" placeholder="Direct MP4 URL (Accept-Ranges: bytes)..." />
+        <select id="streamMode">
+          <option value="all">All Active Phones</option>
+        </select>
+        <button class="btn" onclick="playStream()">Play Stream</button>
+        <button class="btn btn-sec" onclick="stopStream()">Stop</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <button class="btn btn-sec" onclick="setStreamPreset('https://vjs.zencdn.net/v/oceans.mp4')">Oceans MP4 (21.9 MB)</button>
+        <button class="btn btn-sec" onclick="setStreamPreset('https://media.w3.org/2010/05/sintel/trailer_hd.mp4')">Sintel HD (~13.9 MB)</button>
+        <button class="btn btn-sec" onclick="setStreamPreset('https://test-videos.co.uk/vids/jellyfish/mp4/h264/1080/Jellyfish_1080_10s_10MB.mp4')">Jellyfish 1080p (8.4 Mbps)</button>
+        <button class="btn btn-sec" onclick="setStreamPreset('https://www.youtube.com/watch?v=dQw4w9WgXcQ')">Test YouTube Block</button>
+      </div>
+      <div id="streamError" class="err-banner"></div>
+      <video id="streamVideo" controls playsinline preload="none"></video>
+      <div class="bar-bg" style="position:relative;">
+        <div id="streamPlayBar" class="bar-fill" style="width:0%;background:#38BDF8;"></div>
+        <div id="streamBufBar" style="position:absolute;top:0;left:0;height:100%;width:0%;background:rgba(52,211,153,0.45);transition:width 0.3s;"></div>
+      </div>
+      <div id="streamMeta" style="font-size:12px;color:#94A3B8;">Idle — pick All Phones or Only 1 Phone and click Play Stream.</div>
+      <div class="legend" id="streamLegend"></div>
+      <canvas id="streamChart" class="stream-canvas" width="680" height="150"></canvas>
+      <div style="font-size:11px;color:#94A3B8;margin-top:10px;">Recent 256 KB Chunks (color = donor phone, gold border = hedged tail rescue):</div>
+      <div id="chunkMap" class="chunk-strip"></div>
     </div>
 
     <div class="card">
@@ -455,8 +529,177 @@ const dashboardHTML = `<!DOCTYPE html>
           '<div class="route-item"><span>[' + rt.ts + '] ' + rt.host + '</span><span style="color:' + (rt.via_proxy ? '#34D399' : '#94A3B8') + ';">' + rt.donor_id + ' (' + rt.carrier + ')</span></div>'
         ).join('');
       }
+
+      const modeSel = document.getElementById('streamMode');
+      const prevMode = modeSel.value || 'all';
+      const opts = ['<option value="all">All Active Phones</option>'].concat(
+        bonded.map(d => {
+          const label = [d.carrier, d.tech].filter(Boolean).join(' ') || d.ip;
+          return '<option value="single:' + d.id + '">Only ' + d.id + ' (' + label + ')</option>';
+        })
+      );
+      modeSel.innerHTML = opts.join('');
+      if ([...modeSel.options].some(o => o.value === prevMode)) {
+        modeSel.value = prevMode;
+      }
     } catch(e) {}
   }, 1000);
+
+  const donorPalette = ['#38BDF8', '#34D399', '#F59E0B', '#A78BFA', '#F43F5E', '#2DD4BF'];
+  const donorColorMap = {};
+  function colorForDonor(id) {
+    if (!donorColorMap[id]) {
+      const idx = Object.keys(donorColorMap).length % donorPalette.length;
+      donorColorMap[id] = donorPalette[idx];
+    }
+    return donorColorMap[id];
+  }
+
+  function showStreamErr(msg) {
+    const el = document.getElementById('streamError');
+    if (msg) {
+      el.style.display = 'block';
+      el.innerText = msg;
+    } else {
+      el.style.display = 'none';
+      el.innerText = '';
+    }
+  }
+
+  function setStreamPreset(u) {
+    document.getElementById('streamUrl').value = u;
+    playStream();
+  }
+
+  async function playStream() {
+    const rawUrl = document.getElementById('streamUrl').value.trim();
+    const mode = document.getElementById('streamMode').value || 'all';
+    if (!rawUrl) { showStreamErr('Enter a direct MP4 URL.'); return; }
+    showStreamErr('');
+    const streamSrc = '/stream?url=' + encodeURIComponent(rawUrl) + '&mode=' + encodeURIComponent(mode) + '&t=' + Date.now();
+    try {
+      const probe = await fetch(streamSrc, { method: 'HEAD' });
+      if (!probe.ok) {
+        let msg = 'Stream unavailable (HTTP ' + probe.status + ')';
+        try {
+          const j = await fetch('/stream/stats').then(r => r.json());
+          if (j && j.error) msg = j.error;
+        } catch(_) {}
+        showStreamErr(msg);
+        return;
+      }
+    } catch (e) {
+      showStreamErr('Failed to reach BoostNet streamer: ' + e);
+      return;
+    }
+    const v = document.getElementById('streamVideo');
+    v.src = streamSrc;
+    v.load();
+    v.play().catch(() => {});
+  }
+
+  function stopStream() {
+    const v = document.getElementById('streamVideo');
+    v.pause();
+    v.removeAttribute('src');
+    v.load();
+    showStreamErr('');
+  }
+
+  document.getElementById('streamVideo').addEventListener('error', async () => {
+    try {
+      const st = await fetch('/stream/stats').then(r => r.json());
+      if (st && st.error) showStreamErr(st.error);
+    } catch (_) {}
+  });
+
+  document.getElementById('streamMode').addEventListener('change', () => {
+    const v = document.getElementById('streamVideo');
+    if (v.getAttribute('src')) playStream();
+  });
+
+  function drawStreamChart(history, donors) {
+    const canvas = document.getElementById('streamChart');
+    if (!canvas || !history || history.length === 0) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const ids = (donors || []).map(d => d.id);
+    history.forEach(pt => {
+      Object.keys(pt.donors || {}).forEach(id => { if (!ids.includes(id)) ids.push(id); });
+    });
+
+    let maxY = 1.0;
+    history.forEach(pt => { if ((pt.total_mbps || 0) > maxY) maxY = pt.total_mbps; });
+    maxY = Math.ceil(maxY * 1.2 * 10) / 10;
+
+    ctx.strokeStyle = '#1E293B';
+    ctx.fillStyle = '#64748B';
+    ctx.font = '11px monospace';
+    for (let g = 0; g <= 4; g++) {
+      const y = H - 20 - (g * (H - 30) / 4);
+      ctx.beginPath(); ctx.moveTo(42, y); ctx.lineTo(W - 8, y); ctx.stroke();
+      ctx.fillText((maxY * g / 4).toFixed(1), 4, y + 4);
+    }
+
+    const plotW = W - 52;
+    const plotH = H - 30;
+    const barW = Math.max(2, plotW / history.length - 1);
+    history.forEach((pt, idx) => {
+      const x = 44 + idx * (plotW / history.length);
+      let baseY = H - 20;
+      ids.forEach(id => {
+        const val = (pt.donors && pt.donors[id]) ? pt.donors[id] : 0;
+        if (val <= 0) return;
+        const barH = (val / maxY) * plotH;
+        ctx.fillStyle = colorForDonor(id);
+        ctx.fillRect(x, baseY - barH, barW, barH);
+        baseY -= barH;
+      });
+    });
+  }
+
+  setInterval(async () => {
+    try {
+      const st = await fetch('/stream/stats').then(r => r.json());
+      if (st.error) { showStreamErr(st.error); } else if (st.active) { showStreamErr(''); }
+      document.getElementById('streamTotalBadge').innerText = (st.overall_mbps || 0).toFixed(2) + ' Mbps';
+
+      const tot = st.total_bytes || 0;
+      const play = st.playhead_bytes || 0;
+      const buf = st.buffered_bytes || 0;
+      const playPct = tot > 0 ? Math.min(100, (play * 100) / tot) : 0;
+      const bufPct = tot > 0 ? Math.min(100 - playPct, (buf * 100) / tot) : 0;
+      document.getElementById('streamPlayBar').style.width = playPct.toFixed(2) + '%';
+      const bufBar = document.getElementById('streamBufBar');
+      bufBar.style.left = playPct.toFixed(2) + '%';
+      bufBar.style.width = bufPct.toFixed(2) + '%';
+
+      const mbPlay = (play / (1024*1024)).toFixed(2);
+      const mbTot = (tot / (1024*1024)).toFixed(2);
+      const mbBuf = (buf / (1024*1024)).toFixed(2);
+      document.getElementById('streamMeta').innerText =
+        (st.active ? 'STREAMING' : 'IDLE') + ' • Playhead: ' + mbPlay + ' / ' + mbTot + ' MB • Buffered ahead: ' + mbBuf + ' MB (~' + (st.buffered_seconds || 0).toFixed(1) + 's) • In-flight fetchers: ' + (st.active_fetchers || 0);
+
+      const donors = st.donors || [];
+      document.getElementById('streamLegend').innerHTML = donors.map(d => {
+        const col = colorForDonor(d.id);
+        const net = [d.carrier, d.tech].filter(Boolean).join(' ') || d.state;
+        const mb = ((d.bytes_fetched || 0) / (1024*1024)).toFixed(2);
+        return '<span class="legend-item"><span class="swatch" style="background:' + col + ';"></span><strong>' + d.id + '</strong> (' + net + '): ' + (d.current_mbps || 0).toFixed(2) + ' Mbps • ' + mb + ' MB • inflight:' + (d.in_flight_chunks || 0) + ' • err:' + (d.error_count || 0) + '</span>';
+      }).join('');
+
+      drawStreamChart(st.history || [], donors);
+
+      const chunks = (st.recent_chunks || []).slice(0, 40);
+      document.getElementById('chunkMap').innerHTML = chunks.map(c => {
+        const col = colorForDonor(c.donor_id);
+        const cls = c.hedged ? 'chunk-cell chunk-hedged' : 'chunk-cell';
+        return '<div class="' + cls + '" style="background:' + col + ';" title="Chunk #' + c.chunk_index + ' via ' + c.donor_id + ' (' + c.duration_ms + ' ms' + (c.hedged ? ', HEDGED' : '') + ')"></div>';
+      }).join('');
+    } catch(_) {}
+  }, 500);
 </script>
 </body>
 </html>`

@@ -201,6 +201,37 @@ app/src/main/java/com/example/
 
 ---
 
+## Rolling Buffer Video Stream (`/stream`)
+
+BoostNet's PC dashboard (`http://127.0.0.1:10801/`, `client/pkg/streamer`) includes a rolling-buffer HTTP Range proxy that feeds an HTML5 `<video>` player by pulling small byte-range chunks in parallel across all active donor phones.
+
+### Endpoints (Loopback `127.0.0.1` Only)
+- `GET /stream?url=<encoded_mp4_url>&mode=all|single:<donor_id>` — Probes origin metadata via `HEAD` / `GET Range: bytes=0-0`, returns `200`/`206` with full seek & cancel support, and dynamically polls `pool.GetActiveDonors()` before every chunk assignment.
+- `GET /stream/stats` — JSON telemetry polled by the dashboard every 500 ms (playhead, buffered-ahead bytes/seconds, overall Mbps, per-donor EWMA Mbps, in-flight count, error counts, recent 48 chunk assignments, and 60s stacked history).
+
+### Tuning Constants (`client/pkg/streamer/config.go`)
+| Constant | Default | Purpose |
+|---|---|---|
+| `DefaultChunkSizeBytes` | `256 KB` (`128 KB`–`1 MB`) | Small range slice per donor request |
+| `DefaultPrefetchBytes` | `16 MB` | Bounded lookahead window ahead of playhead |
+| `DefaultMaxInFlightDonor` | `2` | Max concurrent chunks per phone |
+| `DefaultChunkTimeout` | `8 s` | Per-chunk attempt timeout before failover |
+| `DefaultHedgeRatio` | `2.0x` median (`350 ms` min) | Tail-latency hedge threshold on stalled playhead chunk (cancels loser) |
+| `DefaultMaxRetries` | `3` | Requeue limit across surviving donors |
+
+### Known Limits & Demo Bitrate Guidance
+- **Direct MP4 / Range Origins Only:** Origin servers must support `Accept-Ranges: bytes` (`206 Partial Content`) and allow multi-IP requests from different cellular carriers. IP-locked / adaptive platforms (`youtube.com`, `googlevideo.com`, `netflix.com`) are rejected with `403` on `/stream` (normal browsing on `:8080` pins YouTube to one phone via Rendezvous hashing). TCP/HTTP only; SSRF guard blocks localhost and private/CGNAT ranges.
+- **Bitrate Selection for Stage Demos:** Size the MP4 bitrate above 1 phone's indoor cellular speed and below the combined pool speed (e.g., for ~1.5–2 Mbps per phone use a ~3–5 Mbps MP4; for ~8–10 Mbps per phone use an ~8–15 Mbps 1080p/4K MP4).
+
+### Verified `Accept-Ranges: bytes` Direct MP4 Test URLs
+Verified directly through BoostNet's cellular relay (`HEAD` + `Range` `206` checks):
+1. `https://vjs.zencdn.net/v/oceans.mp4` (`video/mp4`, `23,014,356` bytes / ~21.9 MB)
+2. `https://media.w3.org/2010/05/sintel/trailer_hd.mp4` (`video/mp4`, `14,621,544` bytes / ~13.9 MB)
+3. `https://test-videos.co.uk/vids/jellyfish/mp4/h264/1080/Jellyfish_1080_10s_10MB.mp4` (`video/mp4`, `10,484,793` bytes / ~10.0 MB, ~8.4 Mbps)
+4. `https://archive.org/download/BigBuckBunny_328/BigBuckBunny_512kb.mp4` (`video/mp4`, `43,315,070` bytes / ~41.3 MB)
+
+---
+
 ## License
 
 This project is licensed under the Apache License 2.0.
