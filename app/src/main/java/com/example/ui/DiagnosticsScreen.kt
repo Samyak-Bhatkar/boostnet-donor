@@ -125,7 +125,10 @@ fun DiagnosticsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(Icons.Default.Shield, contentDescription = null, tint = GoogleBluePrimary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -135,6 +138,8 @@ fun DiagnosticsScreen(
                                 color = Color.White
                             )
                         }
+
+                        Spacer(modifier = Modifier.width(8.dp))
 
                         Box(
                             modifier = Modifier
@@ -146,7 +151,9 @@ fun DiagnosticsScreen(
                                 text = if (isBatteryOptimized) "Optimized" else "Restricted",
                                 color = if (isBatteryOptimized) GoogleGreen else GoogleYellow,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

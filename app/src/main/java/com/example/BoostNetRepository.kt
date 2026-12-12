@@ -24,6 +24,16 @@ import java.net.Socket
 
 class BoostNetRepository(private val context: Context) {
 
+    @Volatile
+    private var lastDisplayInfoTech: String? = null
+    @Volatile
+    private var networkCallbackRegistered = false
+    @Volatile
+    private var callbackRegisteredWithPhonePermission = false
+    private var activeApi31Callback: Any? = null
+    @Suppress("DEPRECATION")
+    private var activeApi30Listener: android.telephony.PhoneStateListener? = null
+
     private val _donorState: MutableStateFlow<DonorState> = MutableStateFlow(DonorState.STOPPED)
     val donorState: StateFlow<DonorState> = _donorState.asStateFlow()
 
@@ -119,9 +129,14 @@ class BoostNetRepository(private val context: Context) {
 
         try {
             val socksPort = _donorConfig.value.socksPort
+            val wifiAddr = com.example.network.WifiNetworkMonitor.getWifiIpAddress(context)
+            if (wifiAddr == null) {
+                addLog("SelfTest", "Self-test skipped: Connect Wi-Fi or enable Hotspot so proxy binds a local IP.", LogLevel.WARN)
+                return@withContext "FAILED: Connect Wi-Fi or turn on Hotspot first"
+            }
             val socket = Socket()
             socket.soTimeout = 5000
-            socket.connect(InetSocketAddress("127.0.0.1", socksPort), 3000)
+            socket.connect(InetSocketAddress(wifiAddr.hostAddress, socksPort), 3000)
 
             val out = DataOutputStream(socket.getOutputStream())
             val `in` = DataInputStream(socket.getInputStream())
@@ -284,6 +299,11 @@ class BoostNetRepository(private val context: Context) {
                 return "5G"
             }
 
+            // Preserve authoritative TelephonyDisplayInfo state (5G NSA over LTE) across onResume refreshes
+            if (lastDisplayInfoTech == "5G" && (rawNetType == null || rawNetType == 0 || rawNetType == 13 || rawNetType == 18)) {
+                return "5G"
+            }
+
             // --- 3. Check Cellular NetworkCapabilities (even if Wi-Fi is active) ---
             var cellularCaps: android.net.NetworkCapabilities? = null
             if (cm != null) {
@@ -339,61 +359,85 @@ class BoostNetRepository(private val context: Context) {
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
-    private fun registerApi31Callback(tm: android.telephony.TelephonyManager) {
-        val callback = object : android.telephony.TelephonyCallback(), android.telephony.TelephonyCallback.DisplayInfoListener {
-            override fun onDisplayInfoChanged(telephonyDisplayInfo: android.telephony.TelephonyDisplayInfo) {
-                val is5G = when (telephonyDisplayInfo.overrideNetworkType) {
-                    android.telephony.TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA,
-                    android.telephony.TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED -> true
-                    else -> telephonyDisplayInfo.networkType == android.telephony.TelephonyManager.NETWORK_TYPE_NR
-                }
-                if (is5G && _donorConfig.value.tech != "5G") {
-                    _donorConfig.value = _donorConfig.value.copy(tech = "5G")
-                    addLog("Network", "DisplayInfo listener: 5G NSA/NR detected", LogLevel.INFO)
-                } else if (!is5G && telephonyDisplayInfo.networkType == android.telephony.TelephonyManager.NETWORK_TYPE_LTE) {
-                    if (_donorConfig.value.tech != "4G") {
-                        _donorConfig.value = _donorConfig.value.copy(tech = "4G")
-                        addLog("Network", "DisplayInfo listener: 4G LTE detected", LogLevel.INFO)
-                    }
-                }
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun handleDisplayInfoChanged(telephonyDisplayInfo: android.telephony.TelephonyDisplayInfo) {
+        val hasPhonePerm = ContextCompat.checkSelfPermission(
+            context,
+            android.Manifest.permission.READ_PHONE_STATE
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!hasPhonePerm) return
+
+        val overrideType = telephonyDisplayInfo.overrideNetworkType
+        val is5G = overrideType == android.telephony.TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA ||
+            overrideType == android.telephony.TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED ||
+            telephonyDisplayInfo.networkType == android.telephony.TelephonyManager.NETWORK_TYPE_NR
+
+        if (is5G) {
+            lastDisplayInfoTech = "5G"
+            if (_donorConfig.value.tech != "5G") {
+                _donorConfig.value = _donorConfig.value.copy(tech = "5G")
+                addLog("Network", "DisplayInfo listener: 5G NSA/NR detected", LogLevel.INFO)
+            }
+        } else if (telephonyDisplayInfo.networkType == android.telephony.TelephonyManager.NETWORK_TYPE_LTE) {
+            lastDisplayInfoTech = "4G"
+            if (_donorConfig.value.tech != "4G") {
+                _donorConfig.value = _donorConfig.value.copy(tech = "4G")
+                addLog("Network", "DisplayInfo listener: 4G LTE detected", LogLevel.INFO)
             }
         }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun registerApi31Callback(tm: android.telephony.TelephonyManager) {
+        (activeApi31Callback as? android.telephony.TelephonyCallback)?.let {
+            try {
+                tm.unregisterTelephonyCallback(it)
+            } catch (_: Exception) {}
+        }
+        val callback = object : android.telephony.TelephonyCallback(), android.telephony.TelephonyCallback.DisplayInfoListener {
+            override fun onDisplayInfoChanged(telephonyDisplayInfo: android.telephony.TelephonyDisplayInfo) {
+                handleDisplayInfoChanged(telephonyDisplayInfo)
+            }
+        }
+        activeApi31Callback = callback
         tm.registerTelephonyCallback(ContextCompat.getMainExecutor(context), callback)
     }
 
     @Suppress("DEPRECATION")
     @RequiresApi(Build.VERSION_CODES.R)
     private fun registerApi30Listener(tm: android.telephony.TelephonyManager) {
+        activeApi30Listener?.let {
+            try {
+                tm.listen(it, android.telephony.PhoneStateListener.LISTEN_NONE)
+            } catch (_: Exception) {}
+        }
         val listener = object : android.telephony.PhoneStateListener() {
             override fun onDisplayInfoChanged(telephonyDisplayInfo: android.telephony.TelephonyDisplayInfo) {
-                val is5G = when (telephonyDisplayInfo.overrideNetworkType) {
-                    android.telephony.TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA,
-                    android.telephony.TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED -> true
-                    else -> telephonyDisplayInfo.networkType == android.telephony.TelephonyManager.NETWORK_TYPE_NR
-                }
-                if (is5G && _donorConfig.value.tech != "5G") {
-                    _donorConfig.value = _donorConfig.value.copy(tech = "5G")
-                    addLog("Network", "DisplayInfo listener: 5G NSA/NR detected", LogLevel.INFO)
-                }
+                handleDisplayInfoChanged(telephonyDisplayInfo)
             }
         }
+        activeApi30Listener = listener
         tm.listen(listener, android.telephony.PhoneStateListener.LISTEN_DISPLAY_INFO_CHANGED)
     }
 
-    @Volatile
-    private var networkCallbackRegistered = false
-
     private fun registerNetworkCallback() {
-        if (networkCallbackRegistered) return
+        val hasPhonePerm = ContextCompat.checkSelfPermission(
+            context,
+            android.Manifest.permission.READ_PHONE_STATE
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (networkCallbackRegistered && (!hasPhonePerm || callbackRegisteredWithPhonePermission)) {
+            return
+        }
         try {
             val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 registerApi31Callback(tm)
                 networkCallbackRegistered = true
+                callbackRegisteredWithPhonePermission = hasPhonePerm
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 registerApi30Listener(tm)
                 networkCallbackRegistered = true
+                callbackRegisteredWithPhonePermission = hasPhonePerm
             }
         } catch (e: Exception) {
             addLog("Network", "DisplayInfo listener: ${e.message}", LogLevel.WARN)
