@@ -381,16 +381,22 @@ class BoostNetRepository(private val context: Context) {
         tm.listen(listener, android.telephony.PhoneStateListener.LISTEN_DISPLAY_INFO_CHANGED)
     }
 
+    @Volatile
+    private var networkCallbackRegistered = false
+
     private fun registerNetworkCallback() {
+        if (networkCallbackRegistered) return
         try {
             val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 registerApi31Callback(tm)
+                networkCallbackRegistered = true
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 registerApi30Listener(tm)
+                networkCallbackRegistered = true
             }
         } catch (e: Exception) {
-            addLog("Network", "DisplayInfo listener: ${e.message}", LogLevel.DEBUG)
+            addLog("Network", "DisplayInfo listener: ${e.message}", LogLevel.WARN)
         }
     }
 
