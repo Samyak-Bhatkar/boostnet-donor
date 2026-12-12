@@ -37,6 +37,8 @@ type BeaconPacket struct {
 	State    string `json:"state"`
 	Paired   bool   `json:"paired"`
 	Status   string `json:"status"`
+	Carrier  string `json:"carrier"`
+	Tech     string `json:"tech"`
 	HMAC     string `json:"hmac"`
 	TS       int64  `json:"ts"`
 }
@@ -108,14 +110,17 @@ func (p *Pool) StartListener(port int) error {
 				}
 
 				p.mu.Lock()
+				// Remove any placeholder gateway probe node sharing the same IP once real beacon arrives.
+				delete(p.donors, remoteAddr.IP.String())
+
 				node, exists := p.donors[beacon.ID]
 				if !exists {
 					node = &DonorNode{
 						ID: beacon.ID,
 					}
 					p.donors[beacon.ID] = node
-					log.Printf("[Discovery] Discovered new donor node %s at %s:%d (State: %s, Paired: %v)",
-						beacon.ID, remoteAddr.IP, beacon.Port, beacon.State, beacon.Paired)
+					log.Printf("[Discovery] Discovered new donor node %s at %s:%d (State: %s, Paired: %v, Network: %s %s)",
+						beacon.ID, remoteAddr.IP, beacon.Port, beacon.State, beacon.Paired, beacon.Carrier, beacon.Tech)
 				}
 
 				node.IP = remoteAddr.IP
@@ -124,6 +129,12 @@ func (p *Pool) StartListener(port int) error {
 				node.State = beacon.State
 				node.Paired = beacon.Paired
 				node.Status = beacon.Status
+				if beacon.Carrier != "" {
+					node.Carrier = beacon.Carrier
+				}
+				if beacon.Tech != "" {
+					node.Tech = beacon.Tech
+				}
 				node.LastSeen = time.Now()
 				p.mu.Unlock()
 			}
@@ -223,23 +234,32 @@ func (p *Pool) probeGateways() {
 		}
 
 		p.mu.Lock()
-		node, exists := p.donors[ipStr]
-		if !exists {
-			node = &DonorNode{
-				ID:        "donor_" + ipStr,
-				IP:        ip,
-				SocksPort: 1080,
-				CtrlPort:  9998,
-				State:     "ACTIVE",
-				Paired:    true,
-				Status:    "paired",
-				Carrier:   "Jio",
-				Tech:      "4G/5G",
+		alreadyDiscovered := false
+		for _, existing := range p.donors {
+			if existing.IP != nil && existing.IP.String() == ipStr && existing.ID != ipStr {
+				alreadyDiscovered = true
+				break
 			}
-			p.donors[ipStr] = node
-			log.Printf("[Discovery] Bonded with mobile donor via hotspot link at %s:1080!", ipStr)
 		}
-		node.LastSeen = time.Now()
+		if !alreadyDiscovered {
+			node, exists := p.donors[ipStr]
+			if !exists {
+				node = &DonorNode{
+					ID:        "donor_" + ipStr,
+					IP:        ip,
+					SocksPort: 1080,
+					CtrlPort:  9998,
+					State:     "ACTIVE",
+					Paired:    true,
+					Status:    "paired",
+					Carrier:   "Cellular",
+					Tech:      "",
+				}
+				p.donors[ipStr] = node
+				log.Printf("[Discovery] Bonded with mobile donor via hotspot link at %s:1080!", ipStr)
+			}
+			node.LastSeen = time.Now()
+		}
 		p.mu.Unlock()
 	}
 }
@@ -248,16 +268,30 @@ func (p *Pool) Stop() {
 	close(p.stopChan)
 }
 
-// GetActiveDonors returns all currently healthy donor nodes.
+// GetActiveDonors returns all paired and healthy active/throttled donor nodes.
 func (p *Pool) GetActiveDonors() []*DonorNode {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 
 	var result []*DonorNode
 	for _, node := range p.donors {
-		if node.State == "ACTIVE" || node.State == "THROTTLED" {
-			result = append(result, node)
+		if node.Paired && (node.State == "ACTIVE" || node.State == "THROTTLED") {
+			cp := *node
+			result = append(result, &cp)
 		}
+	}
+	return result
+}
+
+// GetAllDonors returns all discovered donor nodes including unpaired ones for dashboard display.
+func (p *Pool) GetAllDonors() []*DonorNode {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+
+	var result []*DonorNode
+	for _, node := range p.donors {
+		cp := *node
+		result = append(result, &cp)
 	}
 	return result
 }

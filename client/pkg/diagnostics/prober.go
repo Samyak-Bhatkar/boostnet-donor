@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net"
 	"strconv"
@@ -19,6 +20,8 @@ type NodeMetrics struct {
 	NodeID            string
 	IP                string
 	CtrlPort          int
+	Paired            bool
+	AuthFailed        bool
 	LocalRTTMs        float64
 	PacketLossPct     float64
 	ClockOffsetNs     int64
@@ -93,10 +96,38 @@ func (p *LinkProber) GetAllMetrics() []*NodeMetrics {
 }
 
 func (p *LinkProber) probeActiveNodes() {
-	donors := p.pool.GetActiveDonors()
+	donors := p.pool.GetAllDonors()
+	seen := make(map[string]bool, len(donors))
 	for _, donor := range donors {
+		seen[donor.ID] = true
+		if !donor.Paired {
+			p.mu.Lock()
+			m, exists := p.nodes[donor.ID]
+			if !exists {
+				m = &NodeMetrics{
+					NodeID:   donor.ID,
+					IP:       donor.IP.String(),
+					CtrlPort: donor.CtrlPort,
+				}
+				p.nodes[donor.ID] = m
+			}
+			m.IP = donor.IP.String()
+			m.CtrlPort = donor.CtrlPort
+			m.Paired = false
+			m.AuthFailed = false
+			p.mu.Unlock()
+			continue
+		}
 		go p.probeSingleNode(donor)
 	}
+
+	p.mu.Lock()
+	for id := range p.nodes {
+		if !seen[id] {
+			delete(p.nodes, id)
+		}
+	}
+	p.mu.Unlock()
 }
 
 func (p *LinkProber) probeSingleNode(donor *discovery.DonorNode) {
@@ -111,6 +142,9 @@ func (p *LinkProber) probeSingleNode(donor *discovery.DonorNode) {
 		}
 		p.nodes[nodeID] = m
 	}
+	m.IP = donor.IP.String()
+	m.CtrlPort = donor.CtrlPort
+	m.Paired = donor.Paired
 	p.mu.Unlock()
 
 	target := fmt.Sprintf("%s:%d", donor.IP.String(), donor.CtrlPort)
@@ -145,17 +179,49 @@ func (p *LinkProber) probeSingleNode(donor *discovery.DonorNode) {
 
 	authResp, err := reader.ReadString('\n')
 	if err != nil || !strings.HasPrefix(authResp, "OK_AUTH") {
-		// Even if auth fails due to pairing mismatch, we measure the link RTT!
+		p.mu.Lock()
+		if nm, ok := p.nodes[nodeID]; ok {
+			nm.AuthFailed = true
+		}
+		p.mu.Unlock()
+		return
 	}
 
-	// Send PING
+	p.mu.Lock()
+	if nm, ok := p.nodes[nodeID]; ok {
+		nm.AuthFailed = false
+	}
+	p.mu.Unlock()
+
+	// Send lightweight PROBE_PING (avoids triggering phone disconnect watchdog or log flood)
 	clientMonoNs := time.Now().UnixNano()
-	_, _ = writer.WriteString(fmt.Sprintf("PING %d\n", clientMonoNs))
+	_, _ = writer.WriteString(fmt.Sprintf("PROBE_PING %d\n", clientMonoNs))
 	_ = writer.Flush()
 
-	pongLine, err := reader.ReadString('\n')
-	recvTimeNs := time.Now().UnixNano()
-	if err != nil || !strings.HasPrefix(pongLine, "PONG") {
+	var pongLine string
+	var recvTimeNs int64
+	for i := 0; i < 5; i++ {
+		line, rErr := reader.ReadString('\n')
+		if rErr != nil {
+			p.recordLoss(nodeID)
+			return
+		}
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "PONG") {
+			pongLine = trimmed
+			recvTimeNs = time.Now().UnixNano()
+			break
+		}
+		if strings.HasPrefix(trimmed, "{") {
+			var telem map[string]interface{}
+			if json.Unmarshal([]byte(trimmed), &telem) == nil {
+				if gt, ok := telem["ground_truth"].(map[string]interface{}); ok {
+					p.UpdateGroundTruth(nodeID, gt, telem)
+				}
+			}
+		}
+	}
+	if pongLine == "" {
 		p.recordLoss(nodeID)
 		return
 	}

@@ -158,7 +158,7 @@ func (s *Server) handleDonors(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	donors := []*discovery.DonorNode{}
 	if s.pool != nil {
-		donors = s.pool.GetActiveDonors()
+		donors = s.pool.GetAllDonors()
 	}
 	_ = json.NewEncoder(w).Encode(donors)
 }
@@ -268,12 +268,19 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
     try {
       const res = await fetch('/rpc/donors');
       const donors = await res.json();
-      const count = donors ? donors.length : 0;
+      const all = donors || [];
+      const bonded = all.filter(d => d.paired && (d.state === 'ACTIVE' || d.state === 'THROTTLED'));
       const el = document.getElementById('donorCount');
-      if (count > 0) {
-        el.innerText = count + ' Phone(s) Bonded & Active!';
-        document.getElementById('statusPill').style.background = '#064E3B';
-        document.getElementById('statusPill').style.color = '#34D399';
+      const pill = document.getElementById('statusPill');
+      if (bonded.length > 0) {
+        const labels = bonded.map(d => [d.carrier, d.tech].filter(Boolean).join(' ') || d.id).join(', ');
+        el.innerText = bonded.length + ' Phone(s) Bonded & Active (' + labels + ')';
+        pill.style.background = '#064E3B';
+        pill.style.color = '#34D399';
+      } else if (all.length > 0) {
+        el.innerText = all.length + ' Phone(s) nearby — scan QR to pair';
+        pill.style.background = '#78350F';
+        pill.style.color = '#FCD34D';
       } else {
         el.innerText = 'Waiting for phone to scan...';
       }

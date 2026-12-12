@@ -44,7 +44,7 @@ func EnableProxy(proxyAddr string) error {
 	}
 	defer key.Close()
 
-	bypass := "<local>;127.*;10.*;172.16.*;192.168.*"
+	bypass := "<local>;localhost;127.0.0.1;127.*;10.*;172.16.*;192.168.*"
 
 	if err := key.SetDWordValue("ProxyEnable", 1); err != nil {
 		return fmt.Errorf("failed to enable proxy: %w", err)

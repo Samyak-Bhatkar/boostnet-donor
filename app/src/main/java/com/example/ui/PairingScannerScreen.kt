@@ -204,7 +204,7 @@ fun PairingScannerScreen(
                         modifier = Modifier.testTag("toggle_manual_mode_button")
                     ) {
                         Text(
-                            text = if (isManualMode) "Camera" else "Manual PIN",
+                            text = if (isManualMode) "Camera" else "Paste Secret",
                             color = Color(0xFF4285F4),
                             fontWeight = FontWeight.Bold
                         )
@@ -212,7 +212,7 @@ fun PairingScannerScreen(
                 }
 
                 if (isManualMode) {
-                    // Manual PIN / Secret Input
+                    // Manual Secret / JSON Input
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -228,14 +228,14 @@ fun PairingScannerScreen(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Enter 6-Digit PIN or Secret",
+                            text = "Paste Pairing Secret or JSON",
                             style = MaterialTheme.typography.titleMedium,
                             color = Color.White,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Enter the pairing code displayed in the BoostNet Desktop app on your laptop.",
+                            text = "Click 'Copy Pairing Secret' on your laptop dashboard (http://127.0.0.1:10801/) and paste it below.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFAAAAAA),
                             textAlign = TextAlign.Center
@@ -245,7 +245,7 @@ fun PairingScannerScreen(
                         OutlinedTextField(
                             value = manualCodeInput,
                             onValueChange = { manualCodeInput = it },
-                            label = { Text("6-Digit Code / Secret") },
+                            label = { Text("Pairing Secret / QR JSON") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -315,7 +315,7 @@ fun PairingScannerScreen(
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         TextButton(onClick = { isManualMode = true }) {
-                            Text("Enter PIN Manually", color = Color(0xFF4285F4))
+                            Text("Paste Pairing Secret", color = Color(0xFF4285F4))
                         }
                     }
                 } else {

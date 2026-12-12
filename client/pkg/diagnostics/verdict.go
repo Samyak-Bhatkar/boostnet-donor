@@ -24,14 +24,41 @@ func (e *VerdictEngine) Evaluate(m *NodeMetrics) DiagnosticReport {
 		GroundTruth:     m.LatestGroundTruth,
 	}
 
+	// Layer 0: Pairing / Auth checks
+	if !m.Paired {
+		report.Layer = LayerLocalLink
+		report.Category = CategoryUserDeviceState
+		report.Verdict = "NOT_PAIRED"
+		report.Evidence = []string{
+			"Phone beacon discovered on local network with paired = false",
+		}
+		report.Remediation = "Open BoostNet Donor on the phone, tap Pair -> Scan Laptop QR, and scan the QR code at http://127.0.0.1:10801/."
+		return report
+	}
+
+	if m.AuthFailed {
+		report.Layer = LayerLocalLink
+		report.Category = CategoryUserDeviceState
+		report.Verdict = "PAIRING_AUTH_MISMATCH"
+		report.Evidence = []string{
+			fmt.Sprintf("Control channel rejected laptop HMAC auth on port %d", m.CtrlPort),
+		}
+		report.Remediation = "Session secret mismatch. Re-scan the laptop QR code on the phone to resync credentials."
+		return report
+	}
+
 	// Layer 1: LOCAL_LINK Check
 	if m.ConsecutiveLosses >= 3 || (time.Since(m.LastPingSuccess) > 6*time.Second && m.LastPingSuccess.Unix() > 0) {
 		report.Layer = LayerLocalLink
 		report.Category = CategoryUserDeviceState
 		report.Verdict = "LINK_LOST_OR_APP_KILLED"
+		silenceDesc := "No successful ping recorded yet"
+		if !m.LastPingSuccess.IsZero() {
+			silenceDesc = fmt.Sprintf("No response from phone for %.1f seconds", time.Since(m.LastPingSuccess).Seconds())
+		}
 		report.Evidence = []string{
 			fmt.Sprintf("Failed 3+ consecutive pings on control port %d", m.CtrlPort),
-			fmt.Sprintf("No response from phone for %.1f seconds", time.Since(m.LastPingSuccess).Seconds()),
+			silenceDesc,
 		}
 		report.Remediation = "Local Wi-Fi link lost or Android background service killed by OEM. Check hotspot connection on laptop and ensure BoostNet has battery optimizations disabled."
 		return report

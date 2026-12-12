@@ -176,7 +176,6 @@ class ControlChannelServer(
 
                 // Authentication succeeded
                 writer.println("OK_AUTH")
-                onLog("ControlChannel", "Authenticated laptop control channel connected: ${clientSocket.inetAddress}")
 
                 // Cancel watchdog and auto-restore if drained by watchdog
                 watchdogJob?.cancel()
@@ -187,11 +186,19 @@ class ControlChannelServer(
                     onStateTransition(DonorState.ACTIVE, "Laptop control channel reconnected")
                 }
 
-                authenticatedClients.add(clientSocket)
-                clientWriters[clientSocket] = writer
-
                 // Switch timeout to 0 (blocking read for commands)
                 clientSocket.soTimeout = 0
+
+                var registeredSession = false
+
+                fun ensureRegisteredSession() {
+                    if (!registeredSession) {
+                        registeredSession = true
+                        authenticatedClients.add(clientSocket)
+                        clientWriters[clientSocket] = writer
+                        onLog("ControlChannel", "Authenticated laptop control channel connected: ${clientSocket.inetAddress}")
+                    }
+                }
 
                 while (isActive) {
                     val command = reader.readLine() ?: break
@@ -199,28 +206,39 @@ class ControlChannelServer(
                     if (trimmed.isEmpty()) continue
 
                     when {
+                        trimmed.startsWith("PROBE_PING", ignoreCase = true) -> {
+                            val parts = trimmed.split(" ")
+                            val clientMono = if (parts.size > 1) parts[1] else "0"
+                            val phoneMono = SystemClock.elapsedRealtimeNanos()
+                            writer.println("PONG $clientMono $phoneMono")
+                        }
                         trimmed.equals("PAUSE", ignoreCase = true) -> {
+                            ensureRegisteredSession()
                             onLog("ControlChannel", "Received PAUSE command from laptop")
                             onCommandReceived("PAUSE")
                             writer.println("OK PAUSE")
                         }
                         trimmed.equals("RESUME", ignoreCase = true) -> {
+                            ensureRegisteredSession()
                             onLog("ControlChannel", "Received RESUME command from laptop")
                             onCommandReceived("RESUME")
                             writer.println("OK RESUME")
                         }
                         trimmed.equals("DRAIN", ignoreCase = true) -> {
+                            ensureRegisteredSession()
                             onLog("ControlChannel", "Received DRAIN command from laptop")
                             onCommandReceived("DRAIN")
                             writer.println("OK DRAIN")
                         }
                         trimmed.startsWith("PING", ignoreCase = true) -> {
+                            ensureRegisteredSession()
                             val parts = trimmed.split(" ")
                             val clientMono = if (parts.size > 1) parts[1] else "0"
                             val phoneMono = SystemClock.elapsedRealtimeNanos()
                             writer.println("PONG $clientMono $phoneMono")
                         }
                         trimmed.equals("GET_BUFFERED_EVENTS", ignoreCase = true) -> {
+                            ensureRegisteredSession()
                             val arr = JSONArray()
                             synchronized(eventRingBuffer) {
                                 for (ev in eventRingBuffer) {
@@ -235,6 +253,7 @@ class ControlChannelServer(
                             writer.println("EVENTS $arr")
                         }
                         else -> {
+                            ensureRegisteredSession()
                             writer.println("ERR_UNKNOWN_CMD")
                         }
                     }
@@ -242,13 +261,15 @@ class ControlChannelServer(
             } catch (e: Exception) {
                 // Client disconnected
             } finally {
-                authenticatedClients.remove(clientSocket)
+                val wasRegistered = authenticatedClients.remove(clientSocket)
                 clientWriters.remove(clientSocket)
                 runCatching { clientSocket.close() }
-                onLog("ControlChannel", "Control client disconnected.")
+                if (wasRegistered) {
+                    onLog("ControlChannel", "Control client disconnected.")
+                }
 
-                // If all authenticated clients are gone, trigger 15s watchdog
-                if (authenticatedClients.isEmpty() && getCurrentState().isRunning) {
+                // If an interactive session disconnected, trigger 15s watchdog (skip for 1s health probes)
+                if (wasRegistered && authenticatedClients.isEmpty() && getCurrentState().isRunning) {
                     startDisconnectWatchdog()
                 }
             }

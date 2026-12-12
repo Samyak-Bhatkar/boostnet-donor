@@ -118,6 +118,8 @@ class BoostNetForegroundService : Service() {
             getNodeId = { repository.donorConfig.value.nodeId },
             getSessionSecret = { repository.sessionSecret.value },
             getCurrentState = { repository.donorState.value },
+            getCarrier = { repository.donorConfig.value.carrier },
+            getTech = { repository.donorConfig.value.tech },
             getSocksPort = { repository.donorConfig.value.socksPort },
             getCtrlPort = { repository.donorConfig.value.ctrlPort },
             getBroadcastPort = { repository.donorConfig.value.broadcastPort },

@@ -60,14 +60,25 @@ func (s *Server) StartHTTP(port int) error {
 	return nil
 }
 
-// handleConnect handles HTTPS tunneling (HTTP CONNECT domain:443).
-func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
-	destHost := r.Host
-	donor, err := s.balancer.PickDonor(destHost)
+func isLoopbackHost(host string) bool {
+	h := host
+	if stripped, _, err := net.SplitHostPort(host); err == nil {
+		h = stripped
+	}
+	h = strings.ToLower(strings.TrimSpace(h))
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
 
-	var upstreamConn net.Conn
+func (s *Server) dialViaDonor(destHost string) (net.Conn, error) {
+	if isLoopbackHost(destHost) {
+		return net.DialTimeout("tcp", destHost, 5*time.Second)
+	}
+	donor, err := s.balancer.PickDonor(destHost)
 	if err == nil && donor != nil {
-		// Tunnel through donor SOCKS5
 		socksAddr := fmt.Sprintf("%s:%d", donor.IP.String(), donor.SocksPort)
 		pwd := s.authSecret
 		if pwd == "" {
@@ -77,19 +88,26 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 			User:     "boostnet",
 			Password: pwd,
 		}, proxy.Direct)
-
 		if sErr == nil {
-			upstreamConn, err = dialer.Dial("tcp", destHost)
+			conn, dErr := dialer.Dial("tcp", destHost)
+			if dErr == nil {
+				return conn, nil
+			}
+			log.Printf("[Proxy] Donor %s SOCKS5 dial failed for %s (%v); falling back to direct", donor.ID, destHost, dErr)
+		} else {
+			log.Printf("[Proxy] Donor %s SOCKS5 setup failed (%v); falling back to direct", donor.ID, sErr)
 		}
 	}
+	return net.DialTimeout("tcp", destHost, 10*time.Second)
+}
 
-	// Fallback to direct connection if no donor or donor connection failed
-	if upstreamConn == nil {
-		upstreamConn, err = net.DialTimeout("tcp", destHost, 10*time.Second)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("Failed to connect to %s: %v", destHost, err), http.StatusServiceUnavailable)
-			return
-		}
+// handleConnect handles HTTPS tunneling (HTTP CONNECT domain:443).
+func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
+	destHost := r.Host
+	upstreamConn, err := s.dialViaDonor(destHost)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("Failed to connect to %s: %v", destHost, err), http.StatusServiceUnavailable)
+		return
 	}
 	defer upstreamConn.Close()
 
@@ -120,30 +138,10 @@ func (s *Server) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		destHost += ":80"
 	}
 
-	donor, err := s.balancer.PickDonor(destHost)
-	var transport *http.Transport
-
-	if err == nil && donor != nil {
-		socksAddr := fmt.Sprintf("%s:%d", donor.IP.String(), donor.SocksPort)
-		pwd := s.authSecret
-		if pwd == "" {
-			pwd = "password"
-		}
-		dialer, sErr := proxy.SOCKS5("tcp", socksAddr, &proxy.Auth{
-			User:     "boostnet",
-			Password: pwd,
-		}, proxy.Direct)
-		if sErr == nil {
-			transport = &http.Transport{
-				DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-					return dialer.Dial(network, addr)
-				},
-			}
-		}
-	}
-
-	if transport == nil {
-		transport = http.DefaultTransport.(*http.Transport).Clone()
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			return s.dialViaDonor(addr)
+		},
 	}
 
 	outReq := r.Clone(r.Context())

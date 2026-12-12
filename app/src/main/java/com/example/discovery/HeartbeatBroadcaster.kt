@@ -22,6 +22,8 @@ class HeartbeatBroadcaster(
     private val getNodeId: () -> String,
     private val getSessionSecret: () -> String,
     private val getCurrentState: () -> DonorState,
+    private val getCarrier: () -> String = { "" },
+    private val getTech: () -> String = { "" },
     private val getSocksPort: () -> Int = { 1080 },
     private val getCtrlPort: () -> Int = { 9998 },
     private val getBroadcastPort: () -> Int = { 9999 },
@@ -94,6 +96,8 @@ class HeartbeatBroadcaster(
                 put("state", state.name)
                 put("paired", isPaired)
                 put("status", if (isPaired) "paired" else "available_to_pair")
+                put("carrier", getCarrier())
+                put("tech", getTech())
                 put("hmac", hmac)
                 put("ts", System.currentTimeMillis())
             }.toString()
