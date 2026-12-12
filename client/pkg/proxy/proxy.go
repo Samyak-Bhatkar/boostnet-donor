@@ -326,7 +326,11 @@ func (s *Server) Stop() {
 		close(s.stopSampler)
 	}
 	if s.httpServer != nil {
-		_ = s.httpServer.Shutdown(context.Background())
+		ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+		defer cancel()
+		if err := s.httpServer.Shutdown(ctx); err != nil {
+			_ = s.httpServer.Close()
+		}
 	}
 	if s.socksLn != nil {
 		_ = s.socksLn.Close()

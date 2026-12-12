@@ -29,8 +29,9 @@ func CheckAndSelfHealStartup() {
 	}
 	defer key.Close()
 
-	server, _, err := key.GetStringValue("ProxyServer")
-	if err == nil && server == "127.0.0.1:8080" {
+	enable, _, eErr := key.GetIntegerValue("ProxyEnable")
+	server, _, sErr := key.GetStringValue("ProxyServer")
+	if eErr == nil && enable == 1 && sErr == nil && server == "127.0.0.1:8080" {
 		log.Println("[SysProxy] Detected lingering proxy from previous ungraceful shutdown. Self-healing...")
 		_ = DisableProxy()
 	}

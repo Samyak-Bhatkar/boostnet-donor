@@ -49,3 +49,29 @@ func TestGetActiveDonorsRequiresPairedAndActive(t *testing.T) {
 		t.Fatalf("expected 3 nodes in GetAllDonors, got %d", len(all))
 	}
 }
+
+func TestGetActiveDonorsSortedDeterministically(t *testing.T) {
+	pool := NewPool([]byte("test-key"))
+	for _, id := range []string{"donor_zeta", "donor_alpha", "donor_mid", "donor_beta"} {
+		pool.donors[id] = &DonorNode{
+			ID:       id,
+			IP:       net.ParseIP("192.168.1.9"),
+			State:    "ACTIVE",
+			Paired:   true,
+			LastSeen: time.Now(),
+		}
+	}
+
+	want := []string{"donor_alpha", "donor_beta", "donor_mid", "donor_zeta"}
+	for run := 0; run < 50; run++ {
+		active := pool.GetActiveDonors()
+		if len(active) != len(want) {
+			t.Fatalf("expected %d donors, got %d", len(want), len(active))
+		}
+		for i, id := range want {
+			if active[i].ID != id {
+				t.Fatalf("run %d index %d: want %s, got %s", run, i, id, active[i].ID)
+			}
+		}
+	}
+}

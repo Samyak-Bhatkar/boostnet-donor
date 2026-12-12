@@ -93,7 +93,11 @@ func (s *Server) Start(port int) error {
 
 func (s *Server) Stop() {
 	if s.server != nil {
-		_ = s.server.Shutdown(context.Background())
+		ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+		defer cancel()
+		if err := s.server.Shutdown(ctx); err != nil {
+			_ = s.server.Close()
+		}
 	}
 }
 

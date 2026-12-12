@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"runtime"
+	"sync"
 	"syscall"
 	"time"
 
@@ -112,15 +113,34 @@ func main() {
 		}()
 	}
 
+	ctx, cancel := context.WithCancel(context.Background())
+	var cleanupOnce sync.Once
+	cleanup := func() {
+		cleanupOnce.Do(func() {
+			cancel()
+			_ = sysproxy.DisableProxy()
+			proxySrv.Stop()
+			if diagEngine != nil {
+				diagEngine.Stop()
+			}
+			ipcSrv.Stop()
+			pool.Stop()
+			log.Println("[Shutdown] Cleanup complete. Direct internet restored.")
+		})
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("[Shutdown] Panic recovered (%v); restoring Windows proxy...", r)
+		}
+		cleanup()
+	}()
+
 	// 6. Enable Windows system proxy
 	if err := sysproxy.EnableProxy("127.0.0.1:8080"); err != nil {
 		log.Printf("[Warning] Could not set system proxy automatically: %v", err)
 	}
 
 	// 7. Status monitor ticker
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
 	go func() {
 		ticker := time.NewTicker(3 * time.Second)
 		defer ticker.Stop()
@@ -144,19 +164,11 @@ func main() {
 		}
 	}()
 
-	// 8. Graceful shutdown handler
+	// 8. Graceful shutdown handler (Ctrl+C, SIGTERM, and Windows console close/logoff/shutdown)
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 
-	<-sigChan
-	log.Println("\n[Shutdown] Shutting down BoostNet Client...")
-
-	// Restore Windows system proxy on clean exit
-	_ = sysproxy.DisableProxy()
-	proxySrv.Stop()
-	if diagEngine != nil { diagEngine.Stop() }
-	ipcSrv.Stop()
-	pool.Stop()
-
-	log.Println("[Shutdown] Cleanup complete. Direct internet restored.")
+	sig := <-sigChan
+	log.Printf("\n[Shutdown] Signal (%v) received, shutting down BoostNet Client...", sig)
+	cleanup()
 }

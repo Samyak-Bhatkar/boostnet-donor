@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"sort"
 	"sync"
 	"time"
 )
@@ -280,6 +281,7 @@ func (p *Pool) GetActiveDonors() []*DonorNode {
 			result = append(result, &cp)
 		}
 	}
+	sortDonors(result)
 	return result
 }
 
@@ -293,5 +295,15 @@ func (p *Pool) GetAllDonors() []*DonorNode {
 		cp := *node
 		result = append(result, &cp)
 	}
+	sortDonors(result)
 	return result
+}
+
+func sortDonors(nodes []*DonorNode) {
+	sort.Slice(nodes, func(i, j int) bool {
+		if nodes[i].ID != nodes[j].ID {
+			return nodes[i].ID < nodes[j].ID
+		}
+		return nodes[i].IP.String() < nodes[j].IP.String()
+	})
 }
