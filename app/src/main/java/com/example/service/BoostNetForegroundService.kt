@@ -144,8 +144,8 @@ class BoostNetForegroundService : Service() {
 
     private fun startDonorRelay() {
         sessionStartTime = System.currentTimeMillis()
-        repository.updateState(DonorState.ACTIVE, "Starting cellular routing")
-        repository.addLog("Service", "BoostNet Foreground Service starting...", LogLevel.INFO)
+        repository.updateState(DonorState.DRAINING, "Waiting for active cellular data SIM...")
+        repository.addLog("Service", "BoostNet Foreground Service starting (acquiring cellular link)...", LogLevel.INFO)
 
         thermalBatteryGuard.start()
         cellularBinder.start()
@@ -161,9 +161,6 @@ class BoostNetForegroundService : Service() {
     private fun stopDonorRelay() {
         repository.addLog("Service", "Stopping BoostNet Foreground Service...", LogLevel.INFO)
         handleStateTransition(DonorState.STOPPED, "Service stopped")
-        teardownAll()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
     }
 
     private fun handleStateTransition(newState: DonorState, reason: String) {
@@ -184,8 +181,10 @@ class BoostNetForegroundService : Service() {
                 heartbeatBroadcaster.start()
             }
             DonorState.STOPPED -> {
-                heartbeatBroadcaster.stop()
-                socksProxyServer.closeAllActiveSockets()
+                teardownAll()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return
             }
         }
 

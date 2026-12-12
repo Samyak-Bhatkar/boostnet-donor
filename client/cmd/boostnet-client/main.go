@@ -99,7 +99,7 @@ func main() {
 		log.Printf("[Warning] Diagnostic oracle failed to start: %v", dErr)
 	}
 	dl := downloader.New(pool, session.MasterSecret)
-	ipcSrv := ipc.New(dl, session, pool, diagEngine)
+	ipcSrv := ipc.New(dl, session, pool, diagEngine, proxySrv)
 	if err := ipcSrv.Start(10801); err != nil {
 		log.Printf("[Warning] Dashboard/IPC start warning: %v", err)
 	} else {

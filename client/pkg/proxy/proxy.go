@@ -9,25 +9,116 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"boostnet-client/pkg/balancer"
+	"boostnet-client/pkg/discovery"
 	"golang.org/x/net/proxy"
 )
 
+type RouteEvent struct {
+	Host      string `json:"host"`
+	DonorID   string `json:"donor_id"`
+	Carrier   string `json:"carrier"`
+	ViaProxy  bool   `json:"via_proxy"`
+	Timestamp string `json:"ts"`
+}
+
+type ProxySnapshot struct {
+	TotalProxiedBytes int64        `json:"total_proxied_bytes"`
+	TotalDirectBytes  int64        `json:"total_direct_bytes"`
+	ActiveTunnels     int64        `json:"active_tunnels"`
+	LiveMbps          float64      `json:"live_mbps"`
+	RecentRoutes      []RouteEvent `json:"recent_routes"`
+}
+
 type Server struct {
-	balancer   *balancer.Balancer
-	authSecret string
-	httpServer *http.Server
-	socksLn    net.Listener
-	mu         sync.Mutex
-	closed     bool
+	balancer     *balancer.Balancer
+	authSecret   string
+	httpServer   *http.Server
+	socksLn      net.Listener
+	mu           sync.Mutex
+	closed       bool
+	stopSampler  chan struct{}
+	proxiedBytes atomic.Int64
+	directBytes  atomic.Int64
+	activeCount  atomic.Int64
+	liveMbpsBits atomic.Uint64
+	routesMu     sync.Mutex
+	recentRoutes []RouteEvent
 }
 
 func New(b *balancer.Balancer, authSecret string) *Server {
-	return &Server{
-		balancer:   b,
-		authSecret: authSecret,
+	s := &Server{
+		balancer:    b,
+		authSecret:  authSecret,
+		stopSampler: make(chan struct{}),
+	}
+	s.startRateSampler()
+	return s
+}
+
+func (s *Server) startRateSampler() {
+	go func() {
+		ticker := time.NewTicker(1 * time.Second)
+		defer ticker.Stop()
+		lastBytes := s.proxiedBytes.Load()
+		for {
+			select {
+			case <-s.stopSampler:
+				return
+			case <-ticker.C:
+				nowBytes := s.proxiedBytes.Load()
+				delta := nowBytes - lastBytes
+				if delta < 0 {
+					delta = 0
+				}
+				lastBytes = nowBytes
+				mbps := float64(delta*8) / 1_000_000.0
+				s.liveMbpsBits.Store(uint64(mbps * 100))
+			}
+		}
+	}()
+}
+
+func (s *Server) recordRoute(host string, donor *discovery.DonorNode, viaProxy bool) {
+	donorID := "direct"
+	carrier := "PC Wi-Fi"
+	if viaProxy && donor != nil {
+		donorID = donor.ID
+		carrier = strings.TrimSpace(strings.Join([]string{donor.Carrier, donor.Tech}, " "))
+		if carrier == "" {
+			carrier = "Cellular"
+		}
+	}
+	ev := RouteEvent{
+		Host:      host,
+		DonorID:   donorID,
+		Carrier:   carrier,
+		ViaProxy:  viaProxy,
+		Timestamp: time.Now().Format("15:04:05"),
+	}
+	s.routesMu.Lock()
+	s.recentRoutes = append([]RouteEvent{ev}, s.recentRoutes...)
+	if len(s.recentRoutes) > 12 {
+		s.recentRoutes = s.recentRoutes[:12]
+	}
+	s.routesMu.Unlock()
+}
+
+func (s *Server) Snapshot() ProxySnapshot {
+	s.routesMu.Lock()
+	routesCopy := make([]RouteEvent, len(s.recentRoutes))
+	copy(routesCopy, s.recentRoutes)
+	s.routesMu.Unlock()
+
+	return ProxySnapshot{
+		TotalProxiedBytes: s.proxiedBytes.Load(),
+		TotalDirectBytes:  s.directBytes.Load(),
+		ActiveTunnels:     s.activeCount.Load(),
+		LiveMbps:          float64(s.liveMbpsBits.Load()) / 100.0,
+		RecentRoutes:      routesCopy,
 	}
 }
 
@@ -73,9 +164,10 @@ func isLoopbackHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func (s *Server) dialViaDonor(destHost string) (net.Conn, error) {
+func (s *Server) dialViaDonor(destHost string) (net.Conn, bool, error) {
 	if isLoopbackHost(destHost) {
-		return net.DialTimeout("tcp", destHost, 5*time.Second)
+		conn, err := net.DialTimeout("tcp", destHost, 5*time.Second)
+		return conn, false, err
 	}
 	donor, err := s.balancer.PickDonor(destHost)
 	if err == nil && donor != nil {
@@ -91,20 +183,25 @@ func (s *Server) dialViaDonor(destHost string) (net.Conn, error) {
 		if sErr == nil {
 			conn, dErr := dialer.Dial("tcp", destHost)
 			if dErr == nil {
-				return conn, nil
+				s.recordRoute(destHost, donor, true)
+				return conn, true, nil
 			}
 			log.Printf("[Proxy] Donor %s SOCKS5 dial failed for %s (%v); falling back to direct", donor.ID, destHost, dErr)
 		} else {
 			log.Printf("[Proxy] Donor %s SOCKS5 setup failed (%v); falling back to direct", donor.ID, sErr)
 		}
 	}
-	return net.DialTimeout("tcp", destHost, 10*time.Second)
+	conn, err := net.DialTimeout("tcp", destHost, 10*time.Second)
+	if err == nil {
+		s.recordRoute(destHost, nil, false)
+	}
+	return conn, false, err
 }
 
 // handleConnect handles HTTPS tunneling (HTTP CONNECT domain:443).
 func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	destHost := r.Host
-	upstreamConn, err := s.dialViaDonor(destHost)
+	upstreamConn, viaProxy, err := s.dialViaDonor(destHost)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("Failed to connect to %s: %v", destHost, err), http.StatusServiceUnavailable)
 		return
@@ -127,8 +224,14 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	// 200 Connection Established
 	_, _ = clientConn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
 
-	// Bidirectional pipe with half-close handling
-	pipe(clientConn, upstreamConn)
+	s.activeCount.Add(1)
+	defer s.activeCount.Add(-1)
+
+	counter := &s.directBytes
+	if viaProxy {
+		counter = &s.proxiedBytes
+	}
+	pipe(clientConn, upstreamConn, counter)
 }
 
 func (s *Server) handleHTTP(w http.ResponseWriter, r *http.Request) {
@@ -138,9 +241,14 @@ func (s *Server) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		destHost += ":80"
 	}
 
+	var usedProxy atomic.Bool
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return s.dialViaDonor(addr)
+			conn, viaProxy, err := s.dialViaDonor(addr)
+			if viaProxy {
+				usedProxy.Store(true)
+			}
+			return conn, err
 		},
 	}
 
@@ -160,16 +268,40 @@ func (s *Server) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
+	n, _ := io.Copy(w, resp.Body)
+	if usedProxy.Load() {
+		s.proxiedBytes.Add(n)
+	} else {
+		s.directBytes.Add(n)
+	}
 }
 
-func pipe(c1, c2 net.Conn) {
+func copyWithCounter(dst io.Writer, src io.Reader, counter *atomic.Int64) {
+	buf := make([]byte, 32*1024)
+	for {
+		n, err := src.Read(buf)
+		if n > 0 {
+			nw, wErr := dst.Write(buf[:n])
+			if nw > 0 && counter != nil {
+				counter.Add(int64(nw))
+			}
+			if wErr != nil {
+				break
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+}
+
+func pipe(c1, c2 net.Conn, counter *atomic.Int64) {
 	var wg sync.WaitGroup
 	wg.Add(2)
 
 	go func() {
 		defer wg.Done()
-		_, _ = io.Copy(c1, c2)
+		copyWithCounter(c1, c2, counter)
 		if tcpConn, ok := c1.(*net.TCPConn); ok {
 			_ = tcpConn.CloseWrite()
 		}
@@ -177,7 +309,7 @@ func pipe(c1, c2 net.Conn) {
 
 	go func() {
 		defer wg.Done()
-		_, _ = io.Copy(c2, c1)
+		copyWithCounter(c2, c1, counter)
 		if tcpConn, ok := c2.(*net.TCPConn); ok {
 			_ = tcpConn.CloseWrite()
 		}
@@ -189,7 +321,10 @@ func pipe(c1, c2 net.Conn) {
 func (s *Server) Stop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.closed = true
+	if !s.closed {
+		s.closed = true
+		close(s.stopSampler)
+	}
 	if s.httpServer != nil {
 		_ = s.httpServer.Shutdown(context.Background())
 	}

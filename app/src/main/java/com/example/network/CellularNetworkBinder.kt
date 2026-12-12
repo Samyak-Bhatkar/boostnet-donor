@@ -35,10 +35,13 @@ class CellularNetworkBinder(
 
     private var isRegistered = false
     private var livenessProbeJob: Job? = null
+    private var acquisitionTimeoutJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.IO)
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
+            acquisitionTimeoutJob?.cancel()
+            acquisitionTimeoutJob = null
             onLog("CellularBinder", "Cellular network available: $network")
             activeCellularNetwork.set(network)
             consecutiveConnectFailures.set(0)
@@ -91,10 +94,21 @@ class CellularNetworkBinder(
             return
         }
 
+        acquisitionTimeoutJob?.cancel()
+        acquisitionTimeoutJob = scope.launch {
+            delay(6000L)
+            if (isActive && activeCellularNetwork.get() == null) {
+                onLog("CellularBinder", "No active cellular SIM / mobile data detected after 6s.")
+                onStateTransition(DonorState.STOPPED, "No active cellular SIM / mobile data")
+            }
+        }
+
         startLivenessProbe()
     }
 
     fun stop() {
+        acquisitionTimeoutJob?.cancel()
+        acquisitionTimeoutJob = null
         livenessProbeJob?.cancel()
         livenessProbeJob = null
         if (isRegistered) {
