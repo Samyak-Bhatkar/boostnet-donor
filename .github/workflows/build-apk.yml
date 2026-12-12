@@ -33,7 +33,22 @@ jobs:
       run: chmod +x gradlew
 
     - name: Build Debug APK
-      run: ./gradlew assembleDebug --no-daemon --stacktrace
+      run: |
+        set -o pipefail
+        ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+
+    - name: Publish Failure Log Tail
+      if: failure()
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        TAIL_LOG="$(tail -n 120 build.log 2>/dev/null || echo 'No build.log found')"
+        NOTES="$(printf 'Run #%s (%s) failed:\n\n```\n%s\n```' "${GITHUB_RUN_NUMBER}" "${GITHUB_SHA::7}" "${TAIL_LOG}")"
+        if gh release view ci-debug >/dev/null 2>&1; then
+          gh release edit ci-debug --notes "${NOTES}"
+        else
+          gh release create ci-debug --prerelease --title "CI Debug Log" --notes "${NOTES}"
+        fi
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
