@@ -14,6 +14,8 @@ import (
 var (
 	wininet                = syscall.NewLazyDLL("wininet.dll")
 	procInternetSetOptionW = wininet.NewProc("InternetSetOptionW")
+	kernel32               = syscall.NewLazyDLL("kernel32.dll")
+	procSetConsoleCtrl     = kernel32.NewProc("SetConsoleCtrlHandler")
 )
 
 const (
@@ -74,6 +76,19 @@ func DisableProxy() error {
 	notifyWinInet()
 	log.Println("[SysProxy] Windows system proxy disabled. Direct internet restored.")
 	return nil
+}
+
+// RegisterExitCleanup installs a Windows console control handler so closing the window,
+// logging off, or shutting down still restores direct internet before process exit.
+func RegisterExitCleanup(cleanup func()) {
+	if cleanup == nil {
+		return
+	}
+	cb := syscall.NewCallback(func(ctrlType uint32) uintptr {
+		cleanup()
+		return 0
+	})
+	_, _, _ = procSetConsoleCtrl.Call(cb, 1)
 }
 
 func notifyWinInet() {

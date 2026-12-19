@@ -179,7 +179,7 @@ func (s *Server) dialViaDonor(destHost string) (net.Conn, bool, error) {
 		dialer, sErr := proxy.SOCKS5("tcp", socksAddr, &proxy.Auth{
 			User:     "boostnet",
 			Password: pwd,
-		}, proxy.Direct)
+		}, &net.Dialer{Timeout: 4 * time.Second})
 		if sErr == nil {
 			conn, dErr := dialer.Dial("tcp", destHost)
 			if dErr == nil {

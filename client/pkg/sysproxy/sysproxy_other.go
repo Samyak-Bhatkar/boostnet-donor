@@ -20,3 +20,7 @@ func DisableProxy() error {
 	log.Println("[SysProxy] System proxy cleared.")
 	return nil
 }
+
+// RegisterExitCleanup is a no-op on non-Windows platforms.
+func RegisterExitCleanup(cleanup func()) {
+}

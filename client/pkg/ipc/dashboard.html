@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BoostNet Enterprise — Live Multipath Command Theater</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563EB'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23FFFFFF'/%3E%3Ccircle cx='9' cy='10' r='2.5' fill='%23BAE6FD'/%3E%3Ccircle cx='23' cy='10' r='2.5' fill='%23BAE6FD'/%3E%3Ccircle cx='16' cy='24' r='2.5' fill='%234EDEA3'/%3E%3C/svg%3E">
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1D4ED8',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#2563EB',
+        'on-primary-container': '#FFFFFF',
+        'secondary': '#0369A1',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#BAE6FD',
+        'on-secondary-container': '#0C4A6E',
+        'tertiary': '#047857',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#10B981',
+        'on-tertiary-container': '#FFFFFF',
+        'error': '#B91C1C',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#991B1B',
+        'warning': '#92400E',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#92400E',
+        'success': '#047857',
+        'on-success': '#FFFFFF',
+        'success-container': '#D1FAE5',
+        'on-success-container': '#065F46',
+        'background': '#F4F7FB',
+        'on-background': '#0F172A',
+        'surface': '#FFFFFF',
+        'surface-dim': '#E2E8F0',
+        'surface-bright': '#FFFFFF',
+        'surface-container-lowest': '#F8FAFC',
+        'surface-container-low': '#FFFFFF',
+        'surface-container': '#F1F5F9',
+        'surface-container-high': '#E2E8F0',
+        'surface-container-highest': '#CBD5E1',
+        'on-surface': '#0F172A',
+        'surface-variant': '#E2E8F0',
+        'on-surface-variant': '#334155',
+        'outline': '#475569',
+        'outline-variant': '#CBD5E1',
+        'inverse-surface': '#0F172A',
+        'inverse-on-surface': '#F8FAFC',
+        'inverse-primary': '#93C5FD',
+        'shadow': '#0F172A',
+        'scrim': '#0F172A'
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px'
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '20px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px'
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'Georgia', 'serif'],
+        'headline': ['"Playfair Display"', 'Georgia', 'serif'],
+        'title': ['"Playfair Display"', 'Georgia', 'serif'],
+        'body': ['"Newsreader"', 'Georgia', 'serif'],
+        'label': ['"Newsreader"', 'Georgia', 'serif'],
+        'mono': ['"Courier Prime"', 'ui-monospace', 'SFMono-Regular', 'monospace']
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-lg': ['20px', { lineHeight: '26px', letterSpacing: '1.5px', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }]
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms'
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)'
+      }
+    }
+  }
+};
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    body {
+      background-color: #F4F7FB;
+      background-image:
+        radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.045) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(4, 120, 87, 0.035) 0px, transparent 45%);
+      color: #0F172A;
+    }
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    #qrcode img, #qrcode canvas {
+      margin: 0 auto;
+      display: block;
+      border-radius: 6px;
+    }
+    .enterprise-card {
+      box-shadow:
+        0 1px 2px rgba(15, 23, 42, 0.04),
+        0 8px 24px -8px rgba(15, 23, 42, 0.06);
+      transition: box-shadow 180ms ease, border-color 180ms ease;
+    }
+    .enterprise-card:hover {
+      box-shadow:
+        0 2px 4px rgba(15, 23, 42, 0.05),
+        0 12px 28px -8px rgba(29, 78, 216, 0.09);
+    }
+    .thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .thin-scroll::-webkit-scrollbar-track { background: #F8FAFC; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+    .thin-scroll::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .live-dot { animation: pulseDot 1.8s ease-in-out infinite; }
+  </style>
+</head>
+<body class="bg-surface-container-lowest text-on-surface font-body antialiased selection:bg-secondary-container selection:text-on-secondary-container">
+
+  <div class="min-h-screen flex flex-col">
+
+    <!-- Daylight Enterprise Top Bar -->
+    <header class="sticky top-0 z-30 bg-surface/95 backdrop-blur-md border-b border-outline-variant shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+      <div class="max-w-[1600px] mx-auto px-gutter-xl h-16 flex items-center justify-between gap-gutter-lg">
+        <div class="flex items-center gap-gutter-md">
+          <div class="w-9 h-9 rounded bg-primary-container text-on-primary-container flex items-center justify-center shrink-0 shadow-sm">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">hub</span>
+          </div>
+          <div class="flex flex-col">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="font-headline text-headline-md text-on-surface tracking-tight">BoostNet Enterprise</span>
+              <span class="px-2 py-0.5 rounded-sm bg-surface-container border border-outline-variant font-mono text-mono-sm text-primary">SLA CORE v2.4</span>
+            </div>
+            <span class="font-body text-body-sm text-outline">Multi-Carrier Cellular Aggregation Platform</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-gutter-md">
+          <span class="hidden sm:inline-flex items-center gap-gutter-xs px-3 py-1.5 rounded-full bg-surface-container border border-outline-variant font-mono text-mono-sm text-on-surface-variant tabular-nums">
+            <span class="material-symbols-outlined text-body-md text-primary" aria-hidden="true">lan</span>
+            <span>Proxy 127.0.0.1:8080</span>
+          </span>
+          <button type="button" onclick="openDiagnostics()" class="inline-flex items-center gap-gutter-xs px-3.5 py-1.5 rounded bg-surface-container text-on-surface border border-outline-variant font-label text-label-sm hover:bg-surface-container-high hover:border-outline transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-body-md text-secondary" aria-hidden="true">troubleshoot</span>
+            <span>Diagnostics</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Operations Canvas -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto px-gutter-xl py-gutter-xl flex flex-col gap-gutter-lg">
+
+      <!-- TOP DECK: Bonded Uplink Theater (Full Width Split) -->
+      <article class="enterprise-card rounded-lg bg-surface-container-low border border-outline-variant p-gutter-xl flex flex-col gap-gutter-lg">
+        <header class="flex flex-wrap items-center justify-between gap-gutter-md pb-gutter-sm border-b border-outline-variant/60">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-headline-md text-primary" aria-hidden="true">smart_display</span>
+            <div>
+              <h1 class="font-headline text-headline-md text-on-surface">Bonded Uplink Theater (Rolling Buffer)</h1>
+              <p class="font-body text-body-sm text-on-surface-variant">Real-time multi-SIM chunked video playback &amp; hedged tail recovery</p>
+            </div>
+          </div>
+          <span id="streamTotalBadge" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-surface-container border border-outline-variant font-mono text-mono-sm text-primary font-bold tabular-nums">0.00 Mbps</span>
+        </header>
+
+        <!-- Controls & Presets -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-sm items-center">
+          <div class="lg:col-span-5">
+            <input id="streamUrl" type="url" value="https://vjs.zencdn.net/v/oceans.mp4" placeholder="Direct MP4 URL (Accept-Ranges: bytes)..." class="w-full rounded bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors">
+          </div>
+          <div class="lg:col-span-3">
+            <select id="streamMode" class="w-full rounded bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-body text-body-sm text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors">
+              <option value="all">All Active Phones</option>
+            </select>
+          </div>
+          <div class="lg:col-span-4 flex flex-wrap items-center gap-gutter-sm">
+            <button type="button" onclick="playStream()" class="px-4 py-2 rounded bg-primary-container text-on-primary-container font-label text-label-lg hover:bg-primary shadow-sm transition-all duration-state-change">Play Stream</button>
+            <button type="button" onclick="stopStream()" class="px-3.5 py-2 rounded bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high transition-colors duration-state-change">Stop</button>
+            <button type="button" onclick="setStreamPreset('https://vjs.zencdn.net/v/oceans.mp4')" class="px-2.5 py-1.5 rounded-sm bg-surface-container border border-outline-variant font-label text-label-sm text-on-surface-variant hover:bg-surface-container-high hover:border-outline transition-colors">Oceans MP4</button>
+            <button type="button" onclick="setStreamPreset('https://media.w3.org/2010/05/sintel/trailer_hd.mp4')" class="px-2.5 py-1.5 rounded-sm bg-surface-container border border-outline-variant font-label text-label-sm text-on-surface-variant hover:bg-surface-container-high hover:border-outline transition-colors">Sintel HD</button>
+            <button type="button" onclick="setStreamPreset('https://test-videos.co.uk/vids/jellyfish/mp4/h264/1080/Jellyfish_1080_10s_10MB.mp4')" class="px-2.5 py-1.5 rounded-sm bg-surface-container border border-outline-variant font-label text-label-sm text-on-surface-variant hover:bg-surface-container-high hover:border-outline transition-colors">Jellyfish 1080p</button>
+            <button type="button" onclick="setStreamPreset('https://www.youtube.com/watch?v=dQw4w9WgXcQ')" class="px-2.5 py-1.5 rounded-sm bg-surface-container border border-outline-variant font-label text-label-sm text-warning hover:bg-warning-container/40 hover:border-warning/40 transition-colors">Test YouTube Block</button>
+          </div>
+        </div>
+
+        <div id="streamError" hidden role="alert" class="rounded bg-error-container border border-error/40 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm font-body text-body-sm text-on-error-container">
+          <span class="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">error</span>
+          <span id="streamErrorText"></span>
+        </div>
+
+        <!-- Side-by-Side Video (7 cols) & Telemetry (5 cols) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+          <div class="lg:col-span-7 flex flex-col gap-gutter-md">
+            <div class="w-full rounded-md bg-[#0B0E14] border border-outline-variant overflow-hidden aspect-video flex items-center justify-center shadow-inner">
+              <video id="streamVideo" controls playsinline preload="none" class="w-full h-full object-contain"></video>
+            </div>
+            <div class="relative w-full h-2.5 rounded-full bg-surface-container border border-outline-variant overflow-hidden">
+              <div id="streamPlayBar" class="absolute inset-y-0 left-0 bg-primary-container transition-all duration-300" style="width: 0%;"></div>
+              <div id="streamBufBar" class="absolute inset-y-0 bg-secondary-container transition-all duration-300" style="left: 0%; width: 0%;"></div>
+            </div>
+            <div id="streamMeta" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">Idle — pick All Phones or Only 1 Phone and click Play Stream.</div>
+          </div>
+
+          <div class="lg:col-span-5 flex flex-col gap-gutter-md">
+            <div id="streamLegend" class="flex flex-wrap items-center gap-gutter-sm min-h-[28px]">
+              <span class="px-2.5 py-1 rounded-full bg-surface-container border border-outline-variant font-mono text-mono-sm text-outline">Awaiting active stream telemetry…</span>
+            </div>
+            <div class="rounded bg-surface-container border border-outline-variant p-gutter-md">
+              <div class="flex items-center justify-between mb-gutter-sm">
+                <span class="font-label text-label-sm text-on-surface-variant">60s Stacked Throughput (Mbps)</span>
+                <span class="font-mono text-mono-sm text-outline">Per-phone window</span>
+              </div>
+              <canvas id="streamChart" width="520" height="140" class="w-full h-32 block"></canvas>
+            </div>
+            <div class="rounded bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between">
+                <span class="font-label text-label-sm text-on-surface-variant">Recent 40 × 256 KB Chunks</span>
+                <span class="font-mono text-mono-sm text-warning">Gold = hedged rescue</span>
+              </div>
+              <div id="chunkMap" class="flex flex-wrap gap-1.5 min-h-[32px] items-center">
+                <span class="font-mono text-mono-sm text-outline">No chunks streamed yet.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- LOWER DECK: 3 Equal Columns -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+        <!-- Col 1: Device Pairing -->
+        <article class="enterprise-card lg:col-span-4 rounded-lg bg-surface-container-low border border-outline-variant p-gutter-xl flex flex-col gap-gutter-lg">
+          <header class="flex items-center justify-between gap-gutter-sm">
+            <div>
+              <h2 class="font-headline text-headline-md text-on-surface">Device Pairing</h2>
+              <p class="font-body text-body-sm text-on-surface-variant">Scan with BoostNet Donor on your phones</p>
+            </div>
+            <span class="material-symbols-outlined text-headline-md text-primary" aria-hidden="true">qr_code_scanner</span>
+          </header>
+
+          <div id="statusPill" class="inline-flex items-center justify-center gap-gutter-sm px-3 py-2 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm w-full transition-colors duration-state-change">
+            <span id="statusDot" class="live-dot w-2 h-2 rounded-full bg-warning shrink-0"></span>
+            <span id="donorCount">Waiting for phone...</span>
+          </div>
+
+          <div class="rounded bg-surface-container p-gutter-md flex items-center justify-center border border-outline-variant">
+            <div class="bg-surface p-2.5 rounded shadow-sm border border-outline-variant/60">
+              <div id="qrcode" class="w-40 h-40 flex items-center justify-center"></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-gutter-md">
+            <div class="rounded bg-surface-container border border-outline-variant p-gutter-md flex flex-col items-center gap-gutter-xs overflow-hidden">
+              <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">PIN Code</span>
+              <span id="pinDisplay" class="font-mono text-mono-lg text-primary tabular-nums">__PIN__</span>
+            </div>
+            <div class="rounded bg-surface-container border border-outline-variant p-gutter-md flex flex-col items-center gap-gutter-xs overflow-hidden">
+              <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Verify Code</span>
+              <span id="verifyDisplay" class="font-mono text-mono-lg text-secondary tabular-nums">__VERIFY__</span>
+            </div>
+          </div>
+
+          <button type="button" onclick="copySecret()" class="w-full inline-flex items-center justify-center gap-gutter-sm px-4 py-2.5 rounded bg-primary-container text-on-primary-container font-label text-label-lg hover:bg-primary shadow-sm transition-all duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">content_copy</span>
+            <span id="copySecretLabel">Copy Pairing Secret</span>
+          </button>
+
+          <details class="rounded bg-surface-container border border-outline-variant">
+            <summary class="px-gutter-md py-gutter-sm cursor-pointer font-label text-label-sm text-on-surface-variant select-none hover:text-on-surface transition-colors">Raw Pairing Payload</summary>
+            <div class="px-gutter-md pb-gutter-md pt-gutter-xs border-t border-outline-variant">
+              <pre id="rawPayloadBox" class="font-mono text-mono-sm text-on-surface-variant break-all whitespace-pre-wrap">__PAYLOAD__</pre>
+            </div>
+          </details>
+        </article>
+
+        <!-- Col 2: Live Multipath Relay + Bespoke Hardware Banner -->
+        <article class="enterprise-card lg:col-span-4 rounded-lg bg-surface-container-low border border-outline-variant p-gutter-xl flex flex-col gap-gutter-lg">
+          <header class="flex items-center justify-between gap-gutter-sm">
+            <h2 class="font-headline text-headline-md text-on-surface">Live Multipath Relay</h2>
+            <span class="px-2.5 py-1 rounded bg-surface-container border border-outline-variant font-mono text-mono-sm text-secondary tabular-nums">127.0.0.1:8080</span>
+          </header>
+
+          <div class="rounded overflow-hidden border border-outline-variant bg-surface-container relative">
+            <img src="/assets/relay-banner.jpg" alt="Bonded 5G cellular convergence node" class="w-full h-36 object-cover block" onerror="this.style.display='none'">
+          </div>
+
+          <div class="grid grid-cols-3 gap-gutter-sm">
+            <div class="rounded bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-on-surface-variant">Live Mbps</span>
+              <span id="liveMbps" class="font-display text-headline-lg text-primary tabular-nums">0.00</span>
+            </div>
+            <div class="rounded bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-on-surface-variant">Relayed</span>
+              <span id="totalRelayed" class="font-display text-headline-lg text-on-surface tabular-nums">0.0 MB</span>
+            </div>
+            <div class="rounded bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-on-surface-variant">Tunnels</span>
+              <span id="activeTunnels" class="font-display text-headline-lg text-tertiary tabular-nums">0</span>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Connected Donor Nodes</span>
+            <div id="donorList" class="flex flex-col gap-gutter-sm">
+              <div class="rounded bg-surface-container border border-dashed border-outline-variant px-gutter-md py-gutter-md text-center font-body text-body-sm text-outline">
+                No donor phones discovered yet. Start BoostNet Donor on your phone to bond.
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Col 3: High-Throughput Range Split + Egress Routing Ledger -->
+        <div class="lg:col-span-4 flex flex-col gap-gutter-lg">
+          <article class="enterprise-card rounded-lg bg-surface-container-low border border-outline-variant p-gutter-xl flex flex-col gap-gutter-md">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <div>
+                <h2 class="font-headline text-headline-md text-on-surface">High-Throughput Range Split</h2>
+                <p class="font-body text-body-sm text-tertiary">Parallel cellular byte-range downloader</p>
+              </div>
+              <span class="material-symbols-outlined text-headline-md text-tertiary" aria-hidden="true">bolt</span>
+            </header>
+
+            <div class="flex items-center gap-gutter-sm">
+              <input id="dlUrl" type="url" value="https://speed.cloudflare.com/__down?bytes=10485760" placeholder="Paste file URL (.mp4, .zip, .bin)..." class="flex-1 min-w-0 rounded bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors">
+              <button type="button" onclick="startDownload()" class="shrink-0 px-4 py-2 rounded bg-primary-container text-on-primary-container font-label text-label-lg hover:bg-primary shadow-sm transition-all duration-state-change">Accelerate</button>
+            </div>
+
+            <div class="flex items-center gap-gutter-sm">
+              <button type="button" onclick="setTestUrl('https://speed.cloudflare.com/__down?bytes=10485760')" class="px-3 py-1.5 rounded-sm bg-surface-container border border-outline-variant font-label text-label-sm text-on-surface-variant hover:bg-surface-container-high hover:border-outline transition-colors">10 MB Speed Test</button>
+              <button type="button" onclick="setTestUrl('https://speed.cloudflare.com/__down?bytes=26214400')" class="px-3 py-1.5 rounded-sm bg-surface-container border border-outline-variant font-label text-label-sm text-on-surface-variant hover:bg-surface-container-high hover:border-outline transition-colors">25 MB Speed Test</button>
+            </div>
+
+            <div class="w-full h-2.5 rounded-full bg-surface-container overflow-hidden border border-outline-variant">
+              <div id="dlBar" class="h-full bg-tertiary transition-all duration-300" style="width: 0%;"></div>
+            </div>
+            <p id="dlText" class="font-mono text-mono-sm text-on-surface-variant tabular-nums break-words">Idle — ready to accelerate downloads across all active phones.</p>
+          </article>
+
+          <article class="enterprise-card rounded-lg bg-surface-container-low border border-outline-variant p-gutter-xl flex flex-col gap-gutter-md">
+            <header class="flex items-center justify-between">
+              <h2 class="font-headline text-headline-md text-on-surface">Egress Routing Ledger</h2>
+              <span class="font-label text-label-sm text-on-surface-variant">Per-domain split</span>
+            </header>
+            <div id="routeList" class="thin-scroll max-h-56 overflow-y-auto rounded bg-surface-container-lowest border border-outline-variant divide-y divide-outline-variant font-mono text-mono-sm">
+              <div class="px-gutter-md py-gutter-md text-center font-body text-body-sm text-outline">
+                Open YouTube or browse in Chrome/Edge to see domains routed through your phone(s)…
+              </div>
+            </div>
+          </article>
+        </div>
+
+      </div>
+    </main>
+
+    <!-- Diagnostics Modal -->
+    <div id="diagModal" hidden class="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 backdrop-blur-xs p-gutter-xl" onclick="if (event.target === this) closeDiagnostics()">
+      <div class="w-full max-w-2xl rounded-lg bg-surface-container-low border border-outline-variant p-gutter-xl flex flex-col gap-gutter-lg shadow-2xl">
+        <div class="flex items-center justify-between pb-gutter-sm border-b border-outline-variant">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-headline-md text-secondary" aria-hidden="true">troubleshoot</span>
+            <h3 class="font-headline text-headline-md text-on-surface">Multipath Link Diagnostics</h3>
+          </div>
+          <button type="button" onclick="closeDiagnostics()" aria-label="Close diagnostics" class="w-8 h-8 rounded bg-surface-container text-on-surface-variant hover:bg-surface-container-high flex items-center justify-center transition-colors">
+            <span class="material-symbols-outlined text-title-md">close</span>
+          </button>
+        </div>
+        <pre id="diagOutput" class="thin-scroll max-h-96 overflow-y-auto rounded bg-surface-container-lowest border border-outline-variant p-gutter-md font-mono text-mono-sm text-on-surface-variant whitespace-pre-wrap">Running /rpc/diagnose...</pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const payload = __PAYLOAD_JSON__;
+    const rpcToken = __TOKEN_JSON__;
+    const donorPalette = ['#2563EB', '#047857', '#D97706', '#0369A1', '#7C3AED', '#DC2626'];
+    const donorColorMap = {};
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function colorForDonor(id) {
+      if (!donorColorMap[id]) {
+        const idx = Object.keys(donorColorMap).length % donorPalette.length;
+        donorColorMap[id] = donorPalette[idx];
+      }
+      return donorColorMap[id];
+    }
+
+    function initQRCode() {
+      const qrEl = document.getElementById('qrcode');
+      if (!qrEl || typeof QRCode === 'undefined') return;
+      qrEl.innerHTML = '';
+      try {
+        new QRCode(qrEl, {
+          text: payload,
+          width: 160,
+          height: 160,
+          colorDark: '#0F172A',
+          colorLight: '#FFFFFF',
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      } catch (e) {}
+    }
+
+    function copySecret() {
+      let secretText = payload;
+      try {
+        const parsed = JSON.parse(payload);
+        if (parsed && parsed.secret) secretText = parsed.secret;
+      } catch (e) {}
+
+      const labelEl = document.getElementById('copySecretLabel');
+      const notifyCopied = () => {
+        if (!labelEl) return;
+        const prev = labelEl.textContent;
+        labelEl.textContent = 'Pairing Secret Copied';
+        setTimeout(() => { labelEl.textContent = prev; }, 1800);
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(secretText).then(notifyCopied).catch(() => {
+          fallbackCopy(secretText);
+          notifyCopied();
+        });
+      } else {
+        fallbackCopy(secretText);
+        notifyCopied();
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    function setTestUrl(u) {
+      document.getElementById('dlUrl').value = u;
+      startDownload();
+    }
+    function setDownloadPreset(u) {
+      setTestUrl(u);
+    }
+
+    async function startDownload() {
+      const url = document.getElementById('dlUrl').value.trim();
+      if (!url) return;
+      await fetch('/rpc/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, filename: 'boostnet_demo_' + Date.now() + '.bin', token: rpcToken })
+      });
+    }
+
+    let lastStreamError = '';
+    let dismissedStreamError = '';
+
+    function showStreamErr(msg) {
+      const banner = document.getElementById('streamError');
+      const textEl = document.getElementById('streamErrorText');
+      if (!banner || !textEl) return;
+      if (msg) {
+        textEl.textContent = msg;
+        banner.hidden = false;
+      } else {
+        textEl.textContent = '';
+        banner.hidden = true;
+      }
+    }
+
+    function setStreamPreset(u) {
+      document.getElementById('streamUrl').value = u;
+      playStream();
+    }
+
+    async function playStream() {
+      dismissedStreamError = '';
+      const rawUrl = document.getElementById('streamUrl').value.trim();
+      const mode = document.getElementById('streamMode').value || 'all';
+      if (!rawUrl) {
+        showStreamErr('Enter a direct MP4 URL.');
+        return;
+      }
+      showStreamErr('');
+      const streamSrc = '/stream?url=' + encodeURIComponent(rawUrl) + '&mode=' + encodeURIComponent(mode) + '&t=' + Date.now();
+      try {
+        const probe = await fetch(streamSrc, { method: 'HEAD' });
+        if (!probe.ok) {
+          let msg = 'Stream unavailable (HTTP ' + probe.status + ')';
+          try {
+            const j = await fetch('/stream/stats').then(r => r.json());
+            if (j && j.error) msg = j.error;
+          } catch (_) {}
+          showStreamErr(msg);
+          return;
+        }
+      } catch (e) {
+        showStreamErr('Failed to reach BoostNet streamer: ' + e);
+        return;
+      }
+      const v = document.getElementById('streamVideo');
+      v.src = streamSrc;
+      v.load();
+      v.play().catch(() => {});
+    }
+
+    function stopStream() {
+      dismissedStreamError = lastStreamError || '__dismissed__';
+      const v = document.getElementById('streamVideo');
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+      showStreamErr('');
+    }
+
+    function openDiagnostics() {
+      const modal = document.getElementById('diagModal');
+      const out = document.getElementById('diagOutput');
+      if (!modal || !out) return;
+      modal.hidden = false;
+      out.textContent = 'Running /rpc/diagnose...';
+      fetch('/rpc/diagnose')
+        .then(r => r.json())
+        .then(d => { out.textContent = JSON.stringify(d, null, 2); })
+        .catch(err => { out.textContent = 'Failed to fetch diagnostics: ' + err; });
+    }
+
+    function closeDiagnostics() {
+      const modal = document.getElementById('diagModal');
+      if (modal) modal.hidden = true;
+    }
+
+    function drawStreamChart(history, donors) {
+      const canvas = document.getElementById('streamChart');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const cssW = canvas.clientWidth || 520;
+      const cssH = canvas.clientHeight || 128;
+      if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+        canvas.width = Math.round(cssW * dpr);
+        canvas.height = Math.round(cssH * dpr);
+      }
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      const W = cssW, H = cssH;
+      ctx.clearRect(0, 0, W, H);
+
+      const pts = (history && history.length > 0) ? history : [];
+      const ids = (donors || []).map(d => d.id);
+      pts.forEach(pt => {
+        Object.keys(pt.donors || {}).forEach(id => { if (!ids.includes(id)) ids.push(id); });
+      });
+
+      let maxY = 1.0;
+      pts.forEach(pt => { if ((pt.total_mbps || 0) > maxY) maxY = pt.total_mbps; });
+      maxY = Math.ceil(maxY * 1.2 * 10) / 10;
+
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#64748B';
+      ctx.font = '11px "Courier Prime", monospace';
+      for (let g = 0; g <= 4; g++) {
+        const y = Math.round(H - 18 - (g * (H - 28) / 4)) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(40, y);
+        ctx.lineTo(W - 6, y);
+        ctx.stroke();
+        ctx.fillText((maxY * g / 4).toFixed(1), 2, y + 3);
+      }
+
+      if (pts.length > 0) {
+        const plotW = W - 48;
+        const plotH = H - 28;
+        const step = plotW / pts.length;
+        const barW = Math.max(2, step - 1.5);
+        pts.forEach((pt, idx) => {
+          const x = 42 + idx * step;
+          let baseY = H - 18;
+          ids.forEach(id => {
+            const val = (pt.donors && pt.donors[id]) ? pt.donors[id] : 0;
+            if (val <= 0) return;
+            const barH = (val / maxY) * plotH;
+            ctx.fillStyle = colorForDonor(id);
+            ctx.fillRect(x, baseY - barH, barW, barH);
+            baseY -= barH;
+          });
+        });
+      }
+      ctx.restore();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initQRCode();
+      drawStreamChart([], []);
+
+      const streamVideoEl = document.getElementById('streamVideo');
+      streamVideoEl.addEventListener('error', async () => {
+        try {
+          const st = await fetch('/stream/stats').then(r => r.json());
+          if (st && st.error) showStreamErr(st.error);
+        } catch (_) {}
+      });
+
+      document.getElementById('streamMode').addEventListener('change', () => {
+        if (streamVideoEl.getAttribute('src')) playStream();
+      });
+
+      document.getElementById('streamUrl').addEventListener('keydown', e => {
+        if (e.key === 'Enter') playStream();
+      });
+
+      document.getElementById('dlUrl').addEventListener('keydown', e => {
+        if (e.key === 'Enter') startDownload();
+      });
+
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') closeDiagnostics();
+      });
+    });
+
+    // Live Telemetry Poller (1 Hz)
+    setInterval(async () => {
+      try {
+        const res = await fetch('/rpc/telemetry');
+        const data = await res.json();
+        const all = data.donors || [];
+        const bonded = all.filter(d => d.paired && (d.state === 'ACTIVE' || d.state === 'THROTTLED'));
+
+        const pill = document.getElementById('statusPill');
+        const dot = document.getElementById('statusDot');
+        const countEl = document.getElementById('donorCount');
+        pill.classList.remove('bg-success-container', 'text-on-success-container', 'bg-warning-container', 'text-on-warning-container');
+        dot.classList.remove('bg-success', 'bg-warning');
+
+        if (bonded.length > 0) {
+          const labels = bonded.map(d => [d.carrier, d.tech].filter(Boolean).join(' ') || d.id).join(', ');
+          countEl.textContent = bonded.length + ' Phone(s) Bonded (' + labels + ')';
+          pill.classList.add('bg-success-container', 'text-on-success-container');
+          dot.classList.add('bg-success');
+        } else if (all.length > 0) {
+          countEl.textContent = all.length + ' Phone(s) waiting / unpaired';
+          pill.classList.add('bg-warning-container', 'text-on-warning-container');
+          dot.classList.add('bg-warning');
+        } else {
+          countEl.textContent = 'Waiting for phone...';
+          pill.classList.add('bg-warning-container', 'text-on-warning-container');
+          dot.classList.add('bg-warning');
+        }
+
+        const p = data.proxy || {};
+        document.getElementById('liveMbps').textContent = (p.live_mbps || 0).toFixed(2);
+        document.getElementById('totalRelayed').textContent = ((p.total_proxied_bytes || 0) / (1024 * 1024)).toFixed(2) + ' MB';
+        document.getElementById('activeTunnels').textContent = p.active_tunnels || 0;
+
+        const diagMap = {};
+        (data.diagnostics || []).forEach(r => { diagMap[r.node_id] = r; });
+        const listEl = document.getElementById('donorList');
+        if (all.length === 0) {
+          listEl.innerHTML = '<div class="rounded bg-surface-container border border-dashed border-outline-variant px-gutter-md py-gutter-md text-center font-body text-body-sm text-outline">No donor phones discovered yet.</div>';
+        } else {
+          listEl.innerHTML = all.map(d => {
+            const diag = diagMap[d.id];
+            const verdict = diag ? diag.verdict : d.state;
+            const rtt = (diag && diag.local_rtt_ms) ? diag.local_rtt_ms.toFixed(1) + ' ms' : '-';
+            const isOk = d.paired && d.state === 'ACTIVE' && (!diag || diag.verdict === 'OK');
+            const badgeCls = isOk
+              ? 'bg-success-container text-on-success-container'
+              : 'bg-warning-container text-on-warning-container';
+            const net = [d.carrier, d.tech].filter(Boolean).join(' ') || 'Cellular';
+            return '<div class="rounded bg-surface-container border border-outline-variant px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">' +
+              '<div class="min-w-0">' +
+                '<div class="font-mono text-mono-md text-on-surface truncate">' + escapeHtml(d.id) + ' <span class="text-outline font-normal">(' + escapeHtml(d.ip) + ':' + escapeHtml(d.port) + ')</span></div>' +
+                '<div class="font-body text-body-sm text-secondary">' + escapeHtml(net) + ' · RTT ' + escapeHtml(rtt) + '</div>' +
+              '</div>' +
+              '<span class="shrink-0 px-2.5 py-1 rounded-full font-label text-label-sm ' + badgeCls + '">' + escapeHtml(d.state) + ' / ' + escapeHtml(verdict) + '</span>' +
+            '</div>';
+          }).join('');
+        }
+
+        const dl = data.download;
+        if (dl) {
+          const pct = dl.total_bytes > 0 ? Math.min(100, (dl.done_bytes * 100 / dl.total_bytes)) : (dl.status === 'completed' ? 100 : 0);
+          document.getElementById('dlBar').style.width = pct.toFixed(1) + '%';
+          const mbDone = (dl.done_bytes / (1024 * 1024)).toFixed(2);
+          const mbTot = dl.total_bytes > 0 ? (dl.total_bytes / (1024 * 1024)).toFixed(2) + ' MB' : 'streaming';
+          document.getElementById('dlText').textContent = dl.status.toUpperCase() + ': ' + mbDone + ' / ' + mbTot + ' (' + dl.mbps.toFixed(2) + ' Mbps) -> ' + (dl.error || dl.output_path);
+        }
+
+        const routes = p.recent_routes || [];
+        if (routes.length > 0) {
+          document.getElementById('routeList').innerHTML = routes.map(rt =>
+            '<div class="px-gutter-md py-gutter-xs flex items-center justify-between gap-gutter-sm">' +
+              '<span class="text-on-surface truncate"><span class="text-outline">[' + escapeHtml(rt.ts) + ']</span> ' + escapeHtml(rt.host) + '</span>' +
+              '<span class="shrink-0 ' + (rt.via_proxy ? 'text-tertiary' : 'text-on-surface-variant') + '">' + escapeHtml(rt.donor_id) + ' (' + escapeHtml(rt.carrier) + ')</span>' +
+            '</div>'
+          ).join('');
+        }
+
+        const modeSel = document.getElementById('streamMode');
+        const prevMode = modeSel.value || 'all';
+        const opts = ['<option value="all">All Active Phones</option>'].concat(
+          bonded.map(d => {
+            const label = [d.carrier, d.tech].filter(Boolean).join(' ') || d.ip;
+            return '<option value="single:' + escapeHtml(d.id) + '">Only ' + escapeHtml(d.id) + ' (' + escapeHtml(label) + ')</option>';
+          })
+        );
+        modeSel.innerHTML = opts.join('');
+        if ([...modeSel.options].some(o => o.value === prevMode)) {
+          modeSel.value = prevMode;
+        }
+      } catch (e) {}
+    }, 1000);
+
+    // Live Stream Stats Poller (2 Hz)
+    setInterval(async () => {
+      try {
+        const st = await fetch('/stream/stats').then(r => r.json());
+        lastStreamError = st.error || '';
+        if (st.error && st.error !== dismissedStreamError) {
+          showStreamErr(st.error);
+        } else if (!st.error || st.active) {
+          dismissedStreamError = '';
+          showStreamErr('');
+        }
+        document.getElementById('streamTotalBadge').textContent = (st.overall_mbps || 0).toFixed(2) + ' Mbps';
+
+        const tot = st.total_bytes || 0;
+        const play = st.playhead_bytes || 0;
+        const buf = st.buffered_bytes || 0;
+        const playPct = tot > 0 ? Math.min(100, (play * 100) / tot) : 0;
+        const bufPct = tot > 0 ? Math.min(100 - playPct, (buf * 100) / tot) : 0;
+        document.getElementById('streamPlayBar').style.width = playPct.toFixed(2) + '%';
+        const bufBar = document.getElementById('streamBufBar');
+        bufBar.style.left = playPct.toFixed(2) + '%';
+        bufBar.style.width = bufPct.toFixed(2) + '%';
+
+        const mbPlay = (play / (1024 * 1024)).toFixed(2);
+        const mbTot = (tot / (1024 * 1024)).toFixed(2);
+        const mbBuf = (buf / (1024 * 1024)).toFixed(2);
+        document.getElementById('streamMeta').textContent =
+          (st.active ? 'STREAMING' : 'IDLE') + ' · Playhead: ' + mbPlay + ' / ' + mbTot + ' MB · Buffered ahead: ' + mbBuf + ' MB (~' + (st.buffered_seconds || 0).toFixed(1) + 's) · In-flight fetchers: ' + (st.active_fetchers || 0);
+
+        const donors = st.donors || [];
+        const legendEl = document.getElementById('streamLegend');
+        if (donors.length === 0) {
+          legendEl.innerHTML = '<span class="px-2.5 py-1 rounded-full bg-surface-container border border-outline-variant font-mono text-mono-sm text-outline">No active stream donors yet</span>';
+        } else {
+          legendEl.innerHTML = donors.map(d => {
+            const col = colorForDonor(d.id);
+            const net = [d.carrier, d.tech].filter(Boolean).join(' ') || d.state;
+            const mb = ((d.bytes_fetched || 0) / (1024 * 1024)).toFixed(2);
+            return '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container border border-outline-variant font-mono text-mono-sm text-on-surface">' +
+              '<span class="w-2.5 h-2.5 rounded-xs inline-block" style="background:' + col + ';"></span>' +
+              '<strong>' + escapeHtml(d.id) + '</strong> (' + escapeHtml(net) + '): ' + (d.current_mbps || 0).toFixed(2) + ' Mbps · ' + mb + ' MB · inflight:' + (d.in_flight_chunks || 0) + ' · err:' + (d.error_count || 0) +
+            '</span>';
+          }).join('');
+        }
+
+        drawStreamChart(st.history || [], donors);
+
+        const chunks = (st.recent_chunks || []).slice(0, 40);
+        const chunkMapEl = document.getElementById('chunkMap');
+        if (chunks.length === 0) {
+          chunkMapEl.innerHTML = '<span class="font-mono text-mono-sm text-outline">No chunks streamed yet.</span>';
+        } else {
+          chunkMapEl.innerHTML = chunks.map(c => {
+            const col = colorForDonor(c.donor_id);
+            const ring = c.hedged ? 'ring-2 ring-warning' : '';
+            return '<span class="w-3.5 h-3.5 rounded-xs inline-block ' + ring + '" style="background:' + col + ';" title="Chunk #' + escapeHtml(c.chunk_index) + ' via ' + escapeHtml(c.donor_id) + ' (' + escapeHtml(c.duration_ms) + ' ms' + (c.hedged ? ', HEDGED' : '') + ')"></span>';
+          }).join('');
+        }
+      } catch (_) {}
+    }, 500);
+  </script>
+</body>
+</html>

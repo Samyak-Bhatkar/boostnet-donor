@@ -135,22 +135,38 @@ func main() {
 		cleanup()
 	}()
 
-	// 6. Enable Windows system proxy
-	if err := sysproxy.EnableProxy("127.0.0.1:8080"); err != nil {
-		log.Printf("[Warning] Could not set system proxy automatically: %v", err)
-	}
+	// 6. Auto-manage Windows system proxy: only enable while >=1 phone is bonded,
+	// and disable immediately when 0 phones are active or when exiting (including console close).
+	sysproxy.RegisterExitCleanup(cleanup)
 
-	// 7. Status monitor ticker
+	// 7. Status & dynamic proxy monitor ticker
 	go func() {
-		ticker := time.NewTicker(3 * time.Second)
+		ticker := time.NewTicker(1 * time.Second)
 		defer ticker.Stop()
 
+		proxyEnabled := false
+		tickCount := 0
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
 				donors := pool.GetActiveDonors()
+				if len(donors) > 0 && !proxyEnabled {
+					if err := sysproxy.EnableProxy("127.0.0.1:8080"); err != nil {
+						log.Printf("[Warning] Could not set system proxy automatically: %v", err)
+					} else {
+						proxyEnabled = true
+					}
+				} else if len(donors) == 0 && proxyEnabled {
+					_ = sysproxy.DisableProxy()
+					proxyEnabled = false
+				}
+
+				tickCount++
+				if tickCount%3 != 0 {
+					continue
+				}
 				if len(donors) == 0 {
 					log.Printf("[Status] 0 phones connected. Waiting for BoostNet Donor to join hotspot...")
 				} else {
